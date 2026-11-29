@@ -139,6 +139,28 @@ describe('completeCommand', () => {
     )
   })
 
+  it('completes neofetch from the shared command list', () => {
+    expect(completeCommand('neo')).toEqual({
+      line: 'neofetch ',
+      matches: ['neofetch'],
+    })
+
+    expect(completeCommand('neofetch')).toEqual({
+      line: 'neofetch ',
+      matches: ['neofetch'],
+    })
+
+    expect(completeCommand('n')).toEqual({
+      line: 'neofetch ',
+      matches: ['neofetch'],
+    })
+
+    expect(completeCommand('neofetch extra')).toEqual({
+      line: 'neofetch extra',
+      matches: [],
+    })
+  })
+
   it('completes whoami and echo from the shared command list', () => {
     expect(completeCommand('who')).toEqual({
       line: 'whoami ',

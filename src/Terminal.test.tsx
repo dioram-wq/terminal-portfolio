@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { COMMANDS } from './commandParser.ts'
 import { about, projects, resume } from './content.ts'
 import { Terminal } from './Terminal.tsx'
+import { shellName, shellUser } from './runLine.ts'
 import { THEME_STORAGE_KEY } from './theme.ts'
 
 afterEach(() => {
@@ -719,6 +720,46 @@ describe('Terminal', () => {
     const restored = screen.getByRole('log').textContent ?? ''
     expect(restored).toContain('amber  current')
     expect(restored).not.toContain('green  current')
+  })
+
+  it('prints a summary card and completes neofetch', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'neo' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'neofetch ')
+
+    runCommand(input, 'neofetch')
+    const card = document.querySelector('.terminal__card')
+    expect(card).toBeTruthy()
+    const text = card?.textContent ?? ''
+    expect(text).toContain(about.name)
+    expect(text).toContain(about.introduction)
+    expect(text).toContain(shellUser)
+    expect(text).toContain(shellName)
+    expect(text).toContain('green')
+    expect(text).toContain(String(projects.length))
+    for (const section of resume) {
+      for (const line of section.lines) {
+        expect(text).toContain(line)
+      }
+    }
+    expect(text).not.toContain(about.focus)
+    expect(card?.querySelector('.terminal__card-logo')?.textContent).toContain(
+      shellUser,
+    )
+
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain('Print a summary card')
+
+    runCommand(input, 'theme mono')
+    runCommand(input, 'clear')
+    runCommand(input, 'neofetch')
+    const shown = document.querySelector('.terminal__card')
+    expect(shown?.textContent).toContain('mono')
+    expect(shown?.textContent).not.toContain('green')
+    expect(document.documentElement.dataset.theme).toBe('mono')
   })
 
   it('leaves the draft alone when Ctrl+C or Ctrl+L arrives during composition', () => {

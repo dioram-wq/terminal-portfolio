@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
 import { about, projects, resume } from './content.ts'
+import { neofetchCard } from './neofetch.ts'
 import {
   applyLine,
   cwdAfter,
   runLine,
+  shellName,
   shellUser,
   themeAfter,
   themeToStore,
@@ -673,6 +675,46 @@ describe('theme', () => {
     expect(command?.description).toBe('List or switch color themes')
     expect(outputLines('help')).toContain(
       `${'theme'.padEnd(width)}  ${command?.description}`,
+    )
+  })
+})
+
+describe('neofetch', () => {
+  it('prints the summary card for the current theme', () => {
+    const card = neofetchCard('amber', shellUser, shellName)
+    expect(runLine('neofetch', 'projects', [], 'amber')).toEqual([
+      { kind: 'echo', line: 'neofetch', cwd: 'projects' },
+      { kind: 'card', logo: card.logo, info: card.info },
+    ])
+    expect(
+      card.info.some((line) => line.startsWith('theme:') && line.includes('amber')),
+    ).toBe(true)
+    expect(cwdAfter('neofetch', 'projects')).toBe('projects')
+    expect(themeAfter('neofetch', 'amber')).toBe('amber')
+    expect(themeToStore('neofetch', 'amber')).toBeNull()
+  })
+
+  it('prints the same card when extra arguments are given', () => {
+    expect(runLine('  neofetch   extra  ', 'projects', [], 'mono').slice(1)).toEqual(
+      runLine('neofetch', '', [], 'mono').slice(1),
+    )
+    expect(runLine('  neofetch   extra  ', 'projects')[0]).toEqual({
+      kind: 'echo',
+      line: '  neofetch   extra  ',
+      cwd: 'projects',
+    })
+    expect(outputLines('Neofetch')).toEqual(['command not found: Neofetch'])
+    expect(cwdAfter('Neofetch', 'projects')).toBe('projects')
+    expect(themeAfter('  neofetch   extra  ', 'mono')).toBe('mono')
+  })
+
+  it('lists neofetch in help', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'neofetch')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print a summary card')
+    expect(outputLines('help')).toContain(
+      `${'neofetch'.padEnd(width)}  ${command?.description}`,
     )
   })
 })
