@@ -9,14 +9,17 @@ import {
   resumeText,
 } from './filesystem.ts'
 import { formatHistory } from './history.ts'
+import { neofetchCard } from './neofetch.ts'
 import { DEFAULT_THEME, themeCommand, type ThemeName } from './theme.ts'
 
 // The prompt shows this name, as in visitor@portfolio.
 export const shellUser = 'visitor'
+export const shellName = 'portfolio'
 
 export type ScrollbackEntry =
   | { kind: 'echo'; line: string; cwd: string }
   | { kind: 'output'; line: string }
+  | { kind: 'card'; logo: readonly string[]; info: readonly string[] }
 
 type LineEffect =
   | { kind: 'append'; entries: ScrollbackEntry[] }
@@ -164,6 +167,20 @@ function effectFor(
           effect: { kind: 'append', entries: [echo, ...output(next.lines)] },
           cwd,
           theme: next.theme,
+        }
+      }
+      if (parsed.name === 'neofetch') {
+        const card = neofetchCard(theme, shellUser, shellName)
+        return {
+          effect: {
+            kind: 'append',
+            entries: [
+              echo,
+              { kind: 'card', logo: card.logo, info: card.info },
+            ],
+          },
+          cwd,
+          theme,
         }
       }
       return {

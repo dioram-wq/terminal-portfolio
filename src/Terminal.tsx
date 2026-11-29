@@ -19,6 +19,7 @@ import { applyLineEdit, lineEditFor } from './lineEdit.ts'
 import {
   applyLine,
   cwdAfter,
+  shellName,
   shellUser,
   themeAfter,
   themeToStore,
@@ -190,17 +191,25 @@ export function Terminal() {
             line.
           </p>
           <div className="terminal__log" role="log">
-            {log.map((entry, index) =>
-              entry.kind === 'echo' ? (
-                <Prompt key={index} logged cwd={entry.cwd}>
-                  <span className="terminal__command">{entry.line}</span>
-                </Prompt>
-              ) : (
+            {log.map((entry, index) => {
+              if (entry.kind === 'echo') {
+                return (
+                  <Prompt key={index} logged cwd={entry.cwd}>
+                    <span className="terminal__command">{entry.line}</span>
+                  </Prompt>
+                )
+              }
+              if (entry.kind === 'card') {
+                return (
+                  <SummaryCard key={index} logo={entry.logo} info={entry.info} />
+                )
+              }
+              return (
                 <p className="terminal__line terminal__line--output" key={index}>
                   {outputLine(entry.line)}
                 </p>
-              ),
-            )}
+              )
+            })}
           </div>
           <Prompt cwd={cwd}>
             <input
@@ -224,6 +233,45 @@ export function Terminal() {
   )
 }
 
+function summaryLine(line: string): ReactNode {
+  if (line.startsWith(' ')) {
+    return outputLine(line)
+  }
+
+  const colon = line.indexOf(':')
+  if (colon === -1) {
+    return outputLine(line)
+  }
+
+  return (
+    <>
+      <span className="terminal__card-key">{line.slice(0, colon + 1)}</span>
+      {outputLine(line.slice(colon + 1))}
+    </>
+  )
+}
+
+function SummaryCard({
+  logo,
+  info,
+}: {
+  logo: readonly string[]
+  info: readonly string[]
+}) {
+  return (
+    <div className="terminal__card">
+      <pre className="terminal__card-logo">{logo.join('\n')}</pre>
+      <div className="terminal__card-info">
+        {info.map((line, index) => (
+          <p className="terminal__line terminal__line--output" key={index}>
+            {summaryLine(line)}
+          </p>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Prompt({
   children,
   logged = false,
@@ -240,7 +288,9 @@ function Prompt({
       }
     >
       <span className="terminal__prefix">
-        <span className="terminal__user">{shellUser}@portfolio</span>
+        <span className="terminal__user">
+          {shellUser}@{shellName}
+        </span>
         <span className="terminal__path">:{formatCwd(cwd)}</span>
         <span className="terminal__sigil">$</span>
       </span>

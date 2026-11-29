@@ -47,9 +47,12 @@ describe('runLine', () => {
     expect(entries.slice(1).every((entry) => entry.kind === 'output')).toBe(
       true,
     )
-    expect(entries.map((entry) => entry.line).join('\n')).not.toContain(
-      'coming soon',
-    )
+    expect(
+      entries
+        .filter((entry) => entry.kind !== 'card')
+        .map((entry) => entry.line)
+        .join('\n'),
+    ).not.toContain('coming soon')
   })
 
   it('prints the about introduction from local content', () => {

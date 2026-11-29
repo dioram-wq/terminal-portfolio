@@ -132,6 +132,40 @@ body {
   overflow-wrap: anywhere;
 }
 
+.terminal__card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 1.25rem;
+  row-gap: 0.75rem;
+  max-width: 100%;
+  margin: 0 0 8px;
+}
+
+.terminal__card-logo {
+  margin: 0;
+  flex: 0 0 auto;
+  max-width: 100%;
+  font: inherit;
+  line-height: 1;
+  white-space: pre;
+  color: var(--accent);
+}
+
+.terminal__card-info {
+  flex: 1 1 36ch;
+  min-width: min(100%, 36ch);
+  max-width: 100%;
+}
+
+.terminal__card-info .terminal__line {
+  margin: 0;
+}
+
+.terminal__card-key {
+  color: var(--accent);
+}
+
 .terminal__link,
 .terminal__link:visited {
   color: var(--link);
