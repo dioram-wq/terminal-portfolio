@@ -139,6 +139,23 @@ describe('completeCommand', () => {
     )
   })
 
+  it('completes tree from the shared command list', () => {
+    expect(completeCommand('tr')).toEqual({
+      line: 'tree ',
+      matches: ['tree'],
+    })
+
+    expect(completeCommand('tree')).toEqual({
+      line: 'tree ',
+      matches: ['tree'],
+    })
+
+    expect(completeCommand('t')).toEqual({
+      line: 't',
+      matches: ['tree', 'theme'],
+    })
+  })
+
   it('completes neofetch from the shared command list', () => {
     expect(completeCommand('neo')).toEqual({
       line: 'neofetch ',
@@ -463,6 +480,47 @@ describe('path completion', () => {
     expect(completeCommand('proj', KNOWN_COMMANDS, { cwd })).toEqual({
       line: 'projects ',
       matches: ['projects'],
+    })
+  })
+
+  it('completes tree paths relative to the current directory', () => {
+    expect(completeCommand('tree pro')).toEqual({
+      line: 'tree projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('tree ab')).toEqual({
+      line: 'tree about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('tree ')).toEqual({
+      line: 'tree ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('tree c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
+      {
+        line: 'tree code-racer.txt',
+        matches: ['code-racer.txt'],
+      },
+    )
+
+    expect(
+      completeCommand('tree ../p', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'tree ../projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('tree ~/r')).toEqual({
+      line: 'tree ~/resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('tree zz')).toEqual({
+      line: 'tree zz',
+      matches: [],
     })
   })
 })

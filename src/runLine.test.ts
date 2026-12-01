@@ -718,3 +718,141 @@ describe('neofetch', () => {
     )
   })
 })
+
+describe('tree', () => {
+  const rootTree = [
+    '.',
+    '├── about.txt',
+    '├── projects',
+    '│   ├── algo-visualizer.txt',
+    '│   ├── code-racer.txt',
+    '│   ├── pc-build-planner.txt',
+    '│   └── terminal-portfolio.txt',
+    '└── resume.txt',
+    '',
+    '1 directory, 6 files',
+  ]
+
+  const projectsTree = [
+    'projects',
+    '├── algo-visualizer.txt',
+    '├── code-racer.txt',
+    '├── pc-build-planner.txt',
+    '└── terminal-portfolio.txt',
+    '',
+    '0 directories, 4 files',
+  ]
+
+  it('prints the root as an indented tree', () => {
+    expect(projects.map((project) => project.name).sort()).toEqual([
+      'algo-visualizer',
+      'code-racer',
+      'pc-build-planner',
+      'terminal-portfolio',
+    ])
+    expect(runLine('tree')[0]).toEqual({ kind: 'echo', line: 'tree', cwd: '' })
+    expect(outputLines('tree')).toEqual(rootTree)
+    expect(outputLines('tree .')).toEqual(rootTree)
+    expect(outputLines('tree /')).toEqual(['/', ...rootTree.slice(1)])
+    expect(outputLines('tree ~')).toEqual(['~', ...rootTree.slice(1)])
+    expect(outputLines('tree projects/..')).toEqual([
+      'projects/..',
+      ...rootTree.slice(1),
+    ])
+    expect(outputLines('tree').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('tree', 'projects')).toBe('projects')
+  })
+
+  it('prints a subdirectory from a path argument', () => {
+    expect(outputLines('tree projects')).toEqual(projectsTree)
+    expect(outputLines('tree projects/')).toEqual([
+      'projects/',
+      ...projectsTree.slice(1),
+    ])
+    expect(outputLines('tree ./projects')).toEqual([
+      './projects',
+      ...projectsTree.slice(1),
+    ])
+    expect(outputLines('tree ~/projects')).toEqual([
+      '~/projects',
+      ...projectsTree.slice(1),
+    ])
+    expect(outputLines('tree /projects')).toEqual([
+      '/projects',
+      ...projectsTree.slice(1),
+    ])
+  })
+
+  it('defaults to the current directory', () => {
+    expect(runLine('tree', 'projects')[0]).toEqual({
+      kind: 'echo',
+      line: 'tree',
+      cwd: 'projects',
+    })
+    expect(outputLines('tree', 'projects')).toEqual([
+      '.',
+      ...projectsTree.slice(1),
+    ])
+    expect(outputLines('tree .', 'projects')).toEqual([
+      '.',
+      ...projectsTree.slice(1),
+    ])
+    expect(outputLines('tree ..', 'projects')).toEqual([
+      '..',
+      ...rootTree.slice(1),
+    ])
+    expect(outputLines('tree ../projects', 'projects')).toEqual([
+      '../projects',
+      ...projectsTree.slice(1),
+    ])
+    expect(cwdAfter('tree', 'projects')).toBe('projects')
+    expect(cwdAfter('tree ..', 'projects')).toBe('projects')
+  })
+
+  it('reports a missing path, a file, and too many arguments', () => {
+    expect(outputLines('tree nope')).toEqual([
+      'tree: nope: No such file or directory',
+    ])
+    expect(outputLines('tree about.txt')).toEqual([
+      'tree: about.txt: Not a directory',
+    ])
+    expect(outputLines('tree about.txt/')).toEqual([
+      'tree: about.txt/: Not a directory',
+    ])
+    expect(outputLines('tree about.txt/extra')).toEqual([
+      'tree: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('tree projects/code-racer.txt')).toEqual([
+      'tree: projects/code-racer.txt: Not a directory',
+    ])
+    expect(outputLines('tree projects extra')).toEqual([
+      'tree: too many arguments',
+    ])
+    expect(outputLines('tree about.txt', 'projects')).toEqual([
+      'tree: about.txt: No such file or directory',
+    ])
+    expect(outputLines('tree ../about.txt', 'projects')).toEqual([
+      'tree: ../about.txt: Not a directory',
+    ])
+    expect(outputLines('tree ../missing', 'projects')).toEqual([
+      'tree: ../missing: No such file or directory',
+    ])
+    expect(outputLines('Tree')).toEqual(['command not found: Tree'])
+    expect(cwdAfter('tree nope', 'projects')).toBe('projects')
+    expect(cwdAfter('tree about.txt')).toBe('')
+    expect(outputLines('tree nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists tree in help', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'tree')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print the directory tree')
+    expect(outputLines('help')).toContain(
+      `${'tree'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(' ')[0])).toContain(
+      'tree',
+    )
+  })
+})
