@@ -8,6 +8,7 @@ export const COMMANDS = [
   { name: 'cat', description: 'Print a file' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },
+  { name: 'tree', description: 'Print the directory tree' },
   { name: 'history', description: 'Print previous commands' },
   { name: 'whoami', description: 'Print the current user' },
   { name: 'echo', description: 'Print the arguments' },

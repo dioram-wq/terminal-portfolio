@@ -7,6 +7,7 @@ import {
   projectsText,
   pwdLines,
   resumeText,
+  treeLines,
 } from './filesystem.ts'
 import { formatHistory } from './history.ts'
 import { neofetchCard } from './neofetch.ts'
@@ -127,6 +128,16 @@ function effectFor(
       if (parsed.name === 'pwd') {
         return {
           effect: { kind: 'append', entries: [echo, ...output(pwdLines(cwd))] },
+          cwd,
+          theme,
+        }
+      }
+      if (parsed.name === 'tree') {
+        return {
+          effect: {
+            kind: 'append',
+            entries: [echo, ...output(treeLines(parsed.args, cwd))],
+          },
           cwd,
           theme,
         }

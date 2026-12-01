@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd',
+  command: 'ls' | 'cat' | 'cd' | 'tree',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -275,6 +275,67 @@ export function catLines(args: readonly string[], cwd = ''): string[] {
 
 export function pwdLines(cwd: string): string[] {
   return [formatCwd(cwd)]
+}
+
+function countNodes(directory: FsDirectory): {
+  directories: number
+  files: number
+} {
+  let directories = 0
+  let files = 0
+  for (const child of directory.children) {
+    if (child.kind === 'file') {
+      files += 1
+      continue
+    }
+    directories += 1
+    const nested = countNodes(child)
+    directories += nested.directories
+    files += nested.files
+  }
+  return { directories, files }
+}
+
+function treeBody(directory: FsDirectory, prefix: string): string[] {
+  const lines: string[] = []
+  const children = directory.children
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index]
+    const last = index === children.length - 1
+    lines.push(`${prefix}${last ? '└── ' : '├── '}${child.name}`)
+    if (child.kind === 'directory') {
+      lines.push(...treeBody(child, `${prefix}${last ? '    ' : '│   '}`))
+    }
+  }
+  return lines
+}
+
+function countPhrase(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`
+}
+
+export function treeLines(args: readonly string[], cwd = ''): string[] {
+  if (args.length > 1) {
+    return ['tree: too many arguments']
+  }
+
+  const target = args.length === 0 ? '.' : args[0]
+  const found = lookup(target, cwd)
+  if (!found.ok) {
+    return [pathError('tree', target, found.reason)]
+  }
+  if (found.node.kind !== 'directory') {
+    return [pathError('tree', target, 'not_directory')]
+  }
+
+  const counts = countNodes(found.node)
+  const label = args.length === 0 ? '.' : target
+  return [
+    label,
+    ...treeBody(found.node, ''),
+    '',
+    `${countPhrase(counts.directories, 'directory', 'directories')}, ${countPhrase(counts.files, 'file', 'files')}`,
+  ]
 }
 
 export function changeDirectory(
