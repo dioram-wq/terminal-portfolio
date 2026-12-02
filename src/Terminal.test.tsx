@@ -762,6 +762,45 @@ describe('Terminal', () => {
     expect(document.documentElement.dataset.theme).toBe('mono')
   })
 
+  it('prints a manual page and completes man', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'ma' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'man ')
+    expect(input).toHaveProperty('selectionStart', 'man '.length)
+
+    fireEvent.change(input, { target: { value: 'man l' } })
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(input).toHaveProperty('value', 'man ls ')
+    expect(input).toHaveProperty('selectionStart', 'man ls '.length)
+
+    fireEvent.change(input, { target: { value: 'man h' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'man h')
+    expect(screen.getByRole('log').textContent).toContain('help')
+    expect(screen.getByRole('log').textContent).toContain('history')
+
+    runCommand(input, 'man')
+    expect(screen.getByText('man: what manual page do you want?')).toBeTruthy()
+
+    runCommand(input, 'man nosuch')
+    expect(screen.getByText('man: no manual entry for nosuch')).toBeTruthy()
+
+    runCommand(input, 'man cd')
+    const log = screen.getByRole('log').textContent ?? ''
+    expect(log).toContain('cd — Change the current directory')
+    expect(log).toContain('cd [path]')
+    expect(log).toContain('With no path, return home.')
+    expect(log).not.toContain('coming soon')
+
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Show the manual for a command',
+    )
+  })
+
   it('leaves the draft alone when Ctrl+C or Ctrl+L arrives during composition', () => {
     render(<Terminal />)
     const input = screen.getByRole('textbox', { name: 'Command' })

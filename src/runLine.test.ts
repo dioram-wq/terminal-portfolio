@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
+import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
 import { neofetchCard } from './neofetch.ts'
 import {
@@ -854,5 +855,65 @@ describe('tree', () => {
     expect(outputLines('help').map((line) => line.split(' ')[0])).toContain(
       'tree',
     )
+  })
+})
+
+describe('man', () => {
+  it('prints the manual page and keeps the directory and theme', () => {
+    expect(runLine('man cd')[0]).toEqual({
+      kind: 'echo',
+      line: 'man cd',
+      cwd: '',
+    })
+    expect(outputLines('man cd')).toEqual(manCommand(['cd']))
+    expect(outputLines('  man   theme  ')).toEqual(manCommand(['theme']))
+    expect(runLine('  man   theme  ', 'projects', [], 'amber')[0]).toEqual({
+      kind: 'echo',
+      line: '  man   theme  ',
+      cwd: 'projects',
+    })
+    expect(outputLines('man pwd', 'projects', [], 'amber')).toEqual(
+      manCommand(['pwd']),
+    )
+    expect(cwdAfter('man pwd', 'projects')).toBe('projects')
+    expect(themeAfter('man theme', 'amber')).toBe('amber')
+    expect(themeToStore('man theme', 'amber')).toBeNull()
+    expect(outputLines('man cd').join('\n')).not.toContain('coming soon')
+  })
+
+  it('prints a shell error when the page is missing', () => {
+    expect(runLine('man')[0]).toEqual({ kind: 'echo', line: 'man', cwd: '' })
+    expect(outputLines('man')).toEqual(['man: what manual page do you want?'])
+    expect(outputLines('  man  ')).toEqual(['man: what manual page do you want?'])
+    expect(outputLines('man nosuch')).toEqual([
+      'man: no manual entry for nosuch',
+    ])
+    expect(outputLines('man Help')).toEqual(['man: no manual entry for Help'])
+    expect(outputLines('man cd extra')).toEqual(['man: too many arguments'])
+    expect(outputLines('Man')).toEqual(['command not found: Man'])
+    expect(cwdAfter('man nosuch', 'projects')).toBe('projects')
+    expect(cwdAfter('man', 'projects')).toBe('projects')
+    expect(themeAfter('man nope', 'mono')).toBe('mono')
+    expect(themeToStore('man nope', 'mono')).toBeNull()
+    expect(outputLines('man nosuch').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists man in help and prints a page for every listed command', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'man')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+    const listed = outputLines('help')
+
+    expect(command?.description).toBe('Show the manual for a command')
+    expect(listed).toContain(`${'man'.padEnd(width)}  ${command?.description}`)
+    expect(listed.map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    for (const entry of COMMANDS) {
+      const lines = outputLines(`man ${entry.name}`)
+      expect(lines).toEqual(manCommand([entry.name]))
+      expect(lines).toContain(`    ${entry.name} — ${entry.description}`)
+      expect(lines.join('\n')).not.toContain('coming soon')
+    }
   })
 })

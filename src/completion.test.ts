@@ -156,6 +156,80 @@ describe('completeCommand', () => {
     })
   })
 
+  it('completes man and the command name after it', () => {
+    expect(completeCommand('m')).toEqual({
+      line: 'man ',
+      matches: ['man'],
+    })
+
+    expect(completeCommand('ma')).toEqual({
+      line: 'man ',
+      matches: ['man'],
+    })
+
+    expect(completeCommand('man')).toEqual({
+      line: 'man ',
+      matches: ['man'],
+    })
+
+    expect(completeCommand('man l')).toEqual({
+      line: 'man ls ',
+      matches: ['ls'],
+    })
+
+    expect(completeCommand('man ls')).toEqual({
+      line: 'man ls ',
+      matches: ['ls'],
+    })
+
+    expect(completeCommand('man h')).toEqual({
+      line: 'man h',
+      matches: ['help', 'history'],
+    })
+
+    expect(completeCommand('man he', ['help', 'hello', 'history'])).toEqual({
+      line: 'man hel',
+      matches: ['help', 'hello'],
+    })
+
+    expect(completeCommand('man ')).toEqual({
+      line: 'man ',
+      matches: [...KNOWN_COMMANDS],
+    })
+
+    expect(completeCommand('man man')).toEqual({
+      line: 'man man ',
+      matches: ['man'],
+    })
+
+    expect(completeCommand('man nosuch')).toEqual({
+      line: 'man nosuch',
+      matches: [],
+    })
+
+    expect(completeCommand('man Help')).toEqual({
+      line: 'man Help',
+      matches: [],
+    })
+
+    expect(completeCommand('man ls extra')).toEqual({
+      line: 'man ls extra',
+      matches: [],
+    })
+
+    expect(completeCommand('man c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
+      {
+        line: 'man c',
+        matches: ['clear', 'cat', 'cd'],
+      },
+    )
+
+    expect(completeCommand('man p', ['pwd', 'projects', 'help'])).toEqual({
+      line: 'man p',
+      matches: ['pwd', 'projects'],
+    })
+  })
+
   it('completes neofetch from the shared command list', () => {
     expect(completeCommand('neo')).toEqual({
       line: 'neofetch ',
