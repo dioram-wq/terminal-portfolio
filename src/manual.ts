@@ -1,0 +1,165 @@
+import { COMMANDS } from './commandParser.ts'
+
+type CommandName = (typeof COMMANDS)[number]['name']
+
+type PageBody = {
+  synopsis: string
+  description: readonly [string] | readonly [string, string]
+}
+
+export type ManualPage = {
+  name: string
+  summary: string
+  synopsis: string
+  description: readonly string[]
+}
+
+// Synopsis and description live here. The NAME line reuses COMMANDS, so it
+// stays the same text help prints.
+const PAGES = {
+  help: {
+    synopsis: 'help',
+    description: ['List every command with a one-line description.'],
+  },
+  clear: {
+    synopsis: 'clear',
+    description: [
+      'Empty the scrollback log.',
+      'Command history and the current directory stay in place.',
+    ],
+  },
+  about: {
+    synopsis: 'about',
+    description: ['Print the name, introduction, and focus.'],
+  },
+  projects: {
+    synopsis: 'projects',
+    description: [
+      'List each selected project with a one-line description and a GitHub link.',
+    ],
+  },
+  resume: {
+    synopsis: 'resume',
+    description: ['Print education and a short skills list.'],
+  },
+  ls: {
+    synopsis: 'ls [path...]',
+    description: [
+      'List directory contents in the read-only virtual filesystem.',
+      'Paths are resolved relative to the current directory.',
+    ],
+  },
+  cat: {
+    synopsis: 'cat file...',
+    description: [
+      'Print a file from the read-only virtual filesystem.',
+      'A missing file or a directory prints a shell error.',
+    ],
+  },
+  cd: {
+    synopsis: 'cd [path]',
+    description: [
+      'Change the current directory. With no path, return home.',
+      'A file or a missing path prints a shell error and leaves the directory unchanged.',
+    ],
+  },
+  pwd: {
+    synopsis: 'pwd',
+    description: [
+      'Print the current directory.',
+      'The root is ~ and a directory inside it is shown as ~/name.',
+    ],
+  },
+  tree: {
+    synopsis: 'tree [path]',
+    description: [
+      'Print the filesystem as an indented tree, then count directories and files.',
+      'With no path it starts at the current directory. A missing path or a file prints a shell error.',
+    ],
+  },
+  history: {
+    synopsis: 'history',
+    description: [
+      'Print previous commands, numbered from 1.',
+      'An empty session prints nothing. clear leaves this list in place.',
+    ],
+  },
+  whoami: {
+    synopsis: 'whoami',
+    description: ['Print the current user, the same name shown in the prompt.'],
+  },
+  echo: {
+    synopsis: 'echo [text...]',
+    description: [
+      'Print the arguments joined by single spaces.',
+      'With no arguments, print an empty line.',
+    ],
+  },
+  theme: {
+    synopsis: 'theme [green|amber|mono]',
+    description: [
+      'List the color themes and mark the current one, or switch to a named theme.',
+      'An unknown name prints a shell error. A switch is remembered after a reload.',
+    ],
+  },
+  neofetch: {
+    synopsis: 'neofetch',
+    description: [
+      'Print a summary card with an ASCII logo and key facts.',
+      'Facts come from about, resume, and projects, plus the user, theme, and shell.',
+    ],
+  },
+  man: {
+    synopsis: 'man command',
+    description: [
+      'Print a short manual page for a command.',
+      'With no command, or for an unknown name, print a shell error.',
+    ],
+  },
+} as const satisfies Record<CommandName, PageBody>
+
+export function manualPage(name: string): ManualPage | null {
+  const command = COMMANDS.find((entry) => entry.name === name)
+  if (!command) {
+    return null
+  }
+
+  const body = PAGES[command.name]
+  return {
+    name: command.name,
+    summary: command.description,
+    synopsis: body.synopsis,
+    description: body.description,
+  }
+}
+
+function formatManual(page: ManualPage): string[] {
+  return [
+    'NAME',
+    `    ${page.name} — ${page.summary}`,
+    '',
+    'SYNOPSIS',
+    `    ${page.synopsis}`,
+    '',
+    'DESCRIPTION',
+    ...page.description.map((line) => `    ${line}`),
+  ]
+}
+
+export function manCommand(args: readonly string[]): string[] {
+  if (args.length === 0) {
+    return ['man: what manual page do you want?']
+  }
+
+  if (args.length > 1) {
+    return ['man: too many arguments']
+  }
+
+  const name = args[0] ?? ''
+  const page = manualPage(name)
+  if (!page) {
+    return [`man: no manual entry for ${name}`]
+  }
+
+  return formatManual(page)
+}

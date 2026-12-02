@@ -14,6 +14,7 @@ export const COMMANDS = [
   { name: 'echo', description: 'Print the arguments' },
   { name: 'theme', description: 'List or switch color themes' },
   { name: 'neofetch', description: 'Print a summary card' },
+  { name: 'man', description: 'Show the manual for a command' },
 ] as const
 
 export const KNOWN_COMMANDS = COMMANDS.map((command) => command.name)

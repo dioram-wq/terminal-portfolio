@@ -1,4 +1,5 @@
 import { COMMANDS, parseCommand } from './commandParser.ts'
+import { manCommand } from './manual.ts'
 import {
   aboutText,
   catLines,
@@ -178,6 +179,16 @@ function effectFor(
           effect: { kind: 'append', entries: [echo, ...output(next.lines)] },
           cwd,
           theme: next.theme,
+        }
+      }
+      if (parsed.name === 'man') {
+        return {
+          effect: {
+            kind: 'append',
+            entries: [echo, ...output(manCommand(parsed.args))],
+          },
+          cwd,
+          theme,
         }
       }
       if (parsed.name === 'neofetch') {

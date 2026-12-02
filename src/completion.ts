@@ -84,11 +84,42 @@ function themeArgument(line: string): { head: string; token: string } | null {
   }
 }
 
+function manArgument(line: string): { head: string; token: string } | null {
+  const match = /^man(\s+)(\S*)$/.exec(line)
+  if (!match) {
+    return null
+  }
+
+  return {
+    head: `man${match[1] ?? ''}`,
+    token: match[2] ?? '',
+  }
+}
+
 function completeTheme(
   line: string,
   argument: { head: string; token: string },
 ): CommandCompletion {
   const matches = THEMES.filter((name) => name.startsWith(argument.token))
+  if (matches.length === 0) {
+    return { line, matches: [] }
+  }
+  if (matches.length === 1) {
+    return { line: `${argument.head}${matches[0]} `, matches }
+  }
+
+  return {
+    line: `${argument.head}${longestCommonPrefix(matches)}`,
+    matches,
+  }
+}
+
+function completeMan(
+  line: string,
+  argument: { head: string; token: string },
+  commands: readonly string[],
+): CommandCompletion {
+  const matches = commands.filter((name) => name.startsWith(argument.token))
   if (matches.length === 0) {
     return { line, matches: [] }
   }
@@ -149,6 +180,11 @@ export function completeCommand(
   const theme = themeArgument(line)
   if (theme) {
     return completeTheme(line, theme)
+  }
+
+  const manual = manArgument(line)
+  if (manual) {
+    return completeMan(line, manual, commands)
   }
 
   if (/\s/.test(line)) {
