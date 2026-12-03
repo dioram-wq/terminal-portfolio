@@ -7,12 +7,14 @@ import {
 } from 'react'
 import { KNOWN_COMMANDS } from './commandParser.ts'
 import { completeCommand } from './completion.ts'
+import { expandHistory } from './expandHistory.ts'
 import { formatCwd } from './filesystem.ts'
 import {
   createHistory,
   recallNext,
   recallPrevious,
   recordCommand,
+  returnToDraft,
   type CommandHistory,
 } from './history.ts'
 import { applyLineEdit, lineEditFor } from './lineEdit.ts'
@@ -161,17 +163,53 @@ export function Terminal() {
     }
 
     event.preventDefault()
-    const nextCwd = cwdAfter(draft, cwd)
-    const nextTheme = themeAfter(draft, theme)
-    const remembered = themeToStore(draft, theme)
+    const expansion = expandHistory(draft, history.entries)
+    if (expansion.kind === 'error') {
+      const message = expansion.message
+      setLog((current) => [
+        ...current,
+        { kind: 'echo', line: draft, cwd },
+        { kind: 'output', line: message },
+      ])
+      setHistory((current) => returnToDraft(current))
+      setDraft('')
+      return
+    }
+
+    const line = expansion.kind === 'expanded' ? expansion.line : draft
+    const nextCwd = cwdAfter(line, cwd)
+    const nextTheme = themeAfter(line, theme)
+    const remembered = themeToStore(line, theme)
     const previous = history.entries
-    setLog((current) => applyLine(current, draft, cwd, previous, theme))
+    setLog((current) => {
+      const ran = applyLine(current, line, cwd, previous, theme)
+      if (expansion.kind !== 'expanded' || ran.length === 0) {
+        return ran
+      }
+      const echoIndex = current.length
+      const echo = ran[echoIndex]
+      if (echo?.kind !== 'echo') {
+        return ran
+      }
+      return [
+        ...ran.slice(0, echoIndex),
+        { kind: 'echo', line: draft, cwd: echo.cwd },
+        { kind: 'output', line },
+        ...ran.slice(echoIndex + 1),
+      ]
+    })
     setCwd(nextCwd)
     setTheme(nextTheme)
     if (remembered !== null) {
       storeTheme(remembered)
     }
-    setHistory((current) => recordCommand(current, draft))
+    setHistory((current) => {
+      if (expansion.kind !== 'expanded') {
+        return recordCommand(current, draft)
+      }
+      const entries = [...current.entries, line]
+      return { entries, cursor: entries.length }
+    })
     setDraft('')
   }
 
