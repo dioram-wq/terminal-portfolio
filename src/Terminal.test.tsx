@@ -23,6 +23,22 @@ function runCommand(input: HTMLElement, line: string) {
   fireEvent.keyDown(input, { key: 'Enter' })
 }
 
+function outputTexts(): string[] {
+  return [...document.querySelectorAll('.terminal__line--output')].map(
+    (element) => element.textContent ?? '',
+  )
+}
+
+function commandTexts(): string[] {
+  return [...document.querySelectorAll('.terminal__command')].map(
+    (element) => element.textContent ?? '',
+  )
+}
+
+function numberedHistory(): string[] {
+  return outputTexts().filter((line) => /^\s+\d+\s{2}/.test(line))
+}
+
 describe('Terminal', () => {
   it('shows a welcome message and a prompt', () => {
     render(<Terminal />)
@@ -799,6 +815,223 @@ describe('Terminal', () => {
     expect(screen.getByRole('log').textContent).toContain(
       'Show the manual for a command',
     )
+  })
+
+  it('re-runs the previous command with !! and stores the expansion', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'echo hello')
+    runCommand(input, '!!')
+
+    expect(commandTexts()).toEqual(['echo hello', '!!'])
+    expect(outputTexts()).toEqual(['hello', 'echo hello', 'hello'])
+    expect(input).toHaveProperty('value', '')
+
+    runCommand(input, '  !!')
+    expect(commandTexts()).toEqual(['echo hello', '!!', '  !!'])
+    expect(outputTexts()).toEqual([
+      'hello',
+      'echo hello',
+      'hello',
+      'echo hello',
+      'hello',
+    ])
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual([
+      '    1  echo hello',
+      '    2  echo hello',
+      '    3  echo hello',
+    ])
+  })
+
+  it('re-runs entry n with the same numbering history prints', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'echo one')
+    runCommand(input, 'cd projects')
+    runCommand(input, '!1')
+
+    expect(commandTexts()).toEqual(['echo one', 'cd projects', '!1'])
+    expect(outputTexts()).toEqual(['one', 'echo one', 'one'])
+    expect(promptPaths().at(-1)).toBe(':~/projects')
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual([
+      '    1  echo one',
+      '    2  cd projects',
+      '    3  echo one',
+    ])
+  })
+
+  it('applies side effects of an expanded command', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'theme mono')
+    runCommand(input, '!!')
+
+    expect(commandTexts()).toEqual(['theme mono', '!!'])
+    expect(outputTexts()).toContain('theme mono')
+    expect(screen.getAllByText('theme set to mono')).toHaveLength(2)
+    expect(document.documentElement.dataset.theme).toBe('mono')
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('mono')
+  })
+
+  it('prints event not found for !! when history is empty and stores nothing', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, '!!')
+
+    expect(screen.getByText('!!')).toBeTruthy()
+    expect(screen.getByText('!!: event not found')).toBeTruthy()
+    expect(input).toHaveProperty('value', '')
+    expect(promptPaths()).toEqual([':~', ':~'])
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual([])
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual(['    1  history'])
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'history')
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'history')
+  })
+
+  it('prints event not found for an out-of-range or non-numeric designator', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'cd projects')
+    runCommand(input, 'echo stay')
+    runCommand(input, '!5')
+    runCommand(input, '!foo')
+    runCommand(input, '!0')
+
+    expect(screen.getByText('!5: event not found')).toBeTruthy()
+    expect(screen.getByText('!foo: event not found')).toBeTruthy()
+    expect(screen.getByText('!0: event not found')).toBeTruthy()
+    expect(screen.queryByText('command not found: !5')).toBeNull()
+    expect(screen.queryByText('command not found: !foo')).toBeNull()
+    expect(promptPaths().at(-1)).toBe(':~/projects')
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual([
+      '    1  cd projects',
+      '    2  echo stay',
+    ])
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'history')
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'echo stay')
+  })
+
+  it('returns to the newest command after a failed expansion while browsing', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'help')
+    runCommand(input, 'about')
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'about')
+
+    fireEvent.change(input, { target: { value: '!nope' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(screen.getByText('!nope: event not found')).toBeTruthy()
+    expect(screen.getAllByText(about.introduction)).toHaveLength(1)
+    expect(input).toHaveProperty('value', '')
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'about')
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'help')
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual(['    1  help', '    2  about'])
+  })
+
+  it('does not expand a designator that is only an argument', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'echo !!')
+
+    expect(commandTexts()).toEqual(['echo !!'])
+    expect(outputTexts()).toEqual(['!!'])
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual(['    1  echo !!'])
+  })
+
+  it('recalls the expanded command and keeps history after clear', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'echo first')
+    runCommand(input, 'echo second')
+    runCommand(input, '!!')
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'echo second')
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'echo second')
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveProperty('value', 'echo first')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input).toHaveProperty('value', 'echo second')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input).toHaveProperty('value', 'echo second')
+    expect(fireEvent.keyDown(input, { key: 'ArrowDown' })).toBe(false)
+    expect(input).toHaveProperty('value', '')
+
+    fireEvent.change(input, { target: { value: 'ec' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'echo ')
+
+    fireEvent.change(input, { target: { value: 'not stored' } })
+    expect(fireEvent.keyDown(input, { key: 'c', ctrlKey: true })).toBe(false)
+    expect(screen.getByText('not stored^C')).toBeTruthy()
+    expect(input).toHaveProperty('value', '')
+
+    runCommand(input, 'clear')
+    expect(screen.getByRole('log').textContent).toBe('')
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual([
+      '    1  echo first',
+      '    2  echo second',
+      '    3  echo second',
+      '    4  clear',
+    ])
+    expect(numberedHistory().join('\n')).not.toContain('!!')
+    expect(numberedHistory().join('\n')).not.toContain('not stored')
+  })
+
+  it('clears the screen when !! expands to clear and keeps that history', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'echo stay')
+    runCommand(input, 'clear')
+    expect(screen.getByRole('log').textContent).toBe('')
+
+    runCommand(input, '!!')
+    expect(screen.getByRole('log').textContent).toBe('')
+    expect(input).toHaveProperty('value', '')
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual([
+      '    1  echo stay',
+      '    2  clear',
+      '    3  clear',
+    ])
   })
 
   it('leaves the draft alone when Ctrl+C or Ctrl+L arrives during composition', () => {
