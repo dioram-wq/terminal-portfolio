@@ -858,6 +858,255 @@ describe('tree', () => {
   })
 })
 
+describe('wc', () => {
+  function countText(lines: readonly string[]): {
+    lines: number
+    words: number
+    chars: number
+  } {
+    let words = 0
+    let chars = 0
+    for (const line of lines) {
+      words += line.split(/\s+/).filter((word) => word !== '').length
+      chars += line.length + 1
+    }
+    return { lines: lines.length, words, chars }
+  }
+
+  function columnWidth(values: readonly number[]): number {
+    return values.reduce(
+      (width, value) => Math.max(width, String(value).length),
+      1,
+    )
+  }
+
+  function wcLine(
+    counts: { lines: number; words: number; chars: number },
+    label: string,
+    fields: { lines: boolean; words: boolean; chars: boolean } = {
+      lines: true,
+      words: true,
+      chars: true,
+    },
+    width?: number,
+  ): string {
+    const values = [
+      ...(fields.lines ? [counts.lines] : []),
+      ...(fields.words ? [counts.words] : []),
+      ...(fields.chars ? [counts.chars] : []),
+    ]
+    const column = width ?? columnWidth(values)
+    return `${values.map((value) => String(value).padStart(column)).join(' ')} ${label}`
+  }
+
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  it('prints line, word, and character counts with the path', () => {
+    expect(runLine('wc about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'wc about.txt',
+      cwd: '',
+    })
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`wc ${path}`)).toEqual([
+        wcLine(countText(text), path),
+      ])
+    }
+
+    const resumeText = outputLines('cat resume.txt')
+    expect(resumeText).toContain('')
+    expect(countText(resumeText).lines).toBe(resumeText.length)
+    expect(outputLines('wc   resume.txt')[0]).toBe(
+      wcLine(countText(resumeText), 'resume.txt'),
+    )
+    expect(outputLines('wc about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('wc about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('wc about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('wc about.txt', 'amber')).toBeNull()
+  })
+
+  it('prints only the counts selected by -l, -w, and -c', () => {
+    const counts = countText(outputLines('cat about.txt'))
+    const linesOnly = { lines: true, words: false, chars: false }
+    const wordsOnly = { lines: false, words: true, chars: false }
+    const charsOnly = { lines: false, words: false, chars: true }
+    const linesAndWords = { lines: true, words: true, chars: false }
+    const linesAndChars = { lines: true, words: false, chars: true }
+
+    expect(outputLines('wc -l about.txt')).toEqual([
+      wcLine(counts, 'about.txt', linesOnly),
+    ])
+    expect(outputLines('wc -w about.txt')).toEqual([
+      wcLine(counts, 'about.txt', wordsOnly),
+    ])
+    expect(outputLines('wc -c about.txt')).toEqual([
+      wcLine(counts, 'about.txt', charsOnly),
+    ])
+    expect(outputLines('wc -lw about.txt')).toEqual([
+      wcLine(counts, 'about.txt', linesAndWords),
+    ])
+    expect(outputLines('wc -c -l about.txt')).toEqual([
+      wcLine(counts, 'about.txt', linesAndChars),
+    ])
+    expect(outputLines('wc -lwc about.txt')).toEqual(outputLines('wc about.txt'))
+    expect(outputLines('wc about.txt -w')).toEqual(outputLines('wc -w about.txt'))
+    expect(outputLines('wc -l -w -c about.txt')).toEqual(
+      outputLines('wc about.txt'),
+    )
+    expect(outputLines('  wc   -l   about.txt  ')).toEqual([
+      wcLine(counts, 'about.txt', linesOnly),
+    ])
+  })
+
+  it('totals more than one file', () => {
+    const aboutCounts = countText(outputLines('cat about.txt'))
+    const resumeCounts = countText(outputLines('cat resume.txt'))
+    const total = {
+      lines: aboutCounts.lines + resumeCounts.lines,
+      words: aboutCounts.words + resumeCounts.words,
+      chars: aboutCounts.chars + resumeCounts.chars,
+    }
+    const width = columnWidth([
+      aboutCounts.lines,
+      aboutCounts.words,
+      aboutCounts.chars,
+      resumeCounts.lines,
+      resumeCounts.words,
+      resumeCounts.chars,
+      total.lines,
+      total.words,
+      total.chars,
+    ])
+
+    expect(outputLines('wc about.txt resume.txt')).toEqual([
+      wcLine(aboutCounts, 'about.txt', undefined, width),
+      wcLine(resumeCounts, 'resume.txt', undefined, width),
+      wcLine(total, 'total', undefined, width),
+    ])
+    expect(outputLines('wc -l about.txt resume.txt')).toEqual([
+      wcLine(
+        aboutCounts,
+        'about.txt',
+        { lines: true, words: false, chars: false },
+        columnWidth([aboutCounts.lines, resumeCounts.lines, total.lines]),
+      ),
+      wcLine(
+        resumeCounts,
+        'resume.txt',
+        { lines: true, words: false, chars: false },
+        columnWidth([aboutCounts.lines, resumeCounts.lines, total.lines]),
+      ),
+      wcLine(
+        total,
+        'total',
+        { lines: true, words: false, chars: false },
+        columnWidth([aboutCounts.lines, resumeCounts.lines, total.lines]),
+      ),
+    ])
+  })
+
+  it('resolves paths from the current directory', () => {
+    const aboutCounts = countText(outputLines('cat about.txt'))
+    const project = projects[0]
+    const projectPath = `${project?.name}.txt`
+    const projectCounts = countText(
+      outputLines(`cat projects/${projectPath}`),
+    )
+
+    expect(outputLines('wc ../about.txt', 'projects')).toEqual([
+      wcLine(aboutCounts, '../about.txt'),
+    ])
+    expect(outputLines('wc ~/about.txt', 'projects')).toEqual([
+      wcLine(aboutCounts, '~/about.txt'),
+    ])
+    expect(outputLines('wc /about.txt', 'projects')).toEqual([
+      wcLine(aboutCounts, '/about.txt'),
+    ])
+    expect(outputLines('wc ./about.txt')).toEqual([
+      wcLine(aboutCounts, './about.txt'),
+    ])
+    expect(outputLines(`wc ${projectPath}`, 'projects')).toEqual([
+      wcLine(projectCounts, projectPath),
+    ])
+    expect(outputLines('wc about.txt', 'projects')).toEqual([
+      'wc: about.txt: No such file or directory',
+    ])
+    expect(outputLines('wc projects/../about.txt')).toEqual([
+      wcLine(aboutCounts, 'projects/../about.txt'),
+    ])
+    expect(cwdAfter('wc ../about.txt', 'projects')).toBe('projects')
+  })
+
+  it('reports a missing operand, a bad flag, a missing path, and a directory', () => {
+    expect(outputLines('wc')).toEqual(['wc: missing operand'])
+    expect(outputLines('wc -l')).toEqual(['wc: missing operand'])
+    expect(outputLines('wc --')).toEqual(['wc: missing operand'])
+    expect(outputLines('wc -x about.txt')).toEqual([
+      "wc: invalid option -- 'x'",
+    ])
+    expect(outputLines('wc -lx about.txt')).toEqual([
+      "wc: invalid option -- 'x'",
+    ])
+    expect(outputLines('wc foo')).toEqual([
+      'wc: foo: No such file or directory',
+    ])
+    expect(outputLines('wc -- -l')).toEqual([
+      'wc: -l: No such file or directory',
+    ])
+    expect(outputLines('wc projects')).toEqual([
+      'wc: projects: Is a directory',
+    ])
+    expect(outputLines('wc projects/')).toEqual([
+      'wc: projects/: Is a directory',
+    ])
+    expect(outputLines('wc about.txt/')).toEqual([
+      'wc: about.txt/: Not a directory',
+    ])
+    expect(outputLines('wc about.txt/extra')).toEqual([
+      'wc: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('wc foo about.txt')).toEqual([
+      'wc: foo: No such file or directory',
+      wcLine(countText(outputLines('cat about.txt')), 'about.txt'),
+      wcLine(countText(outputLines('cat about.txt')), 'total'),
+    ])
+    expect(outputLines('wc missing-a missing-b')).toEqual([
+      'wc: missing-a: No such file or directory',
+      'wc: missing-b: No such file or directory',
+      '0 0 0 total',
+    ])
+    expect(outputLines('WC')).toEqual(['command not found: WC'])
+    expect(cwdAfter('wc nope', 'projects')).toBe('projects')
+    expect(cwdAfter('wc projects')).toBe('')
+    expect(outputLines('wc nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists wc in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'wc')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Count lines, words, and characters')
+    expect(outputLines('help')).toContain(
+      `${'wc'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual(
+      [...KNOWN_COMMANDS],
+    )
+
+    const page = outputLines('man wc')
+    expect(page).toEqual(manCommand(['wc']))
+    expect(page).toContain('    wc — Count lines, words, and characters')
+    expect(page).toContain('    wc [-lwc] file...')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
 describe('man', () => {
   it('prints the manual page and keeps the directory and theme', () => {
     expect(runLine('man cd')[0]).toEqual({

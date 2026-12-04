@@ -597,4 +597,70 @@ describe('path completion', () => {
       matches: [],
     })
   })
+
+  it('completes wc and its path argument', () => {
+    expect(completeCommand('wc')).toEqual({
+      line: 'wc ',
+      matches: ['wc'],
+    })
+
+    expect(completeCommand('w')).toEqual({
+      line: 'w',
+      matches: ['wc', 'whoami'],
+    })
+
+    expect(completeCommand('wc ab')).toEqual({
+      line: 'wc about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('wc -l ab')).toEqual({
+      line: 'wc -l about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('wc pro')).toEqual({
+      line: 'wc projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('wc ')).toEqual({
+      line: 'wc ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('wc c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
+      {
+        line: 'wc code-racer.txt',
+        matches: ['code-racer.txt'],
+      },
+    )
+
+    expect(completeCommand('wc ../r', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
+      {
+        line: 'wc ../resume.txt',
+        matches: ['resume.txt'],
+      },
+    )
+
+    expect(completeCommand('wc ~/ab')).toEqual({
+      line: 'wc ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('wc zz')).toEqual({
+      line: 'wc zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man w')).toEqual({
+      line: 'man w',
+      matches: ['wc', 'whoami'],
+    })
+
+    expect(completeCommand('man wc')).toEqual({
+      line: 'man wc ',
+      matches: ['wc'],
+    })
+  })
 })
