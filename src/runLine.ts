@@ -9,6 +9,7 @@ import {
   pwdLines,
   resumeText,
   treeLines,
+  wcLines,
 } from './filesystem.ts'
 import { formatHistory } from './history.ts'
 import { neofetchCard } from './neofetch.ts'
@@ -113,6 +114,16 @@ function effectFor(
           effect: {
             kind: 'append',
             entries: [echo, ...output(catLines(parsed.args, cwd))],
+          },
+          cwd,
+          theme,
+        }
+      }
+      if (parsed.name === 'wc') {
+        return {
+          effect: {
+            kind: 'append',
+            entries: [echo, ...output(wcLines(parsed.args, cwd))],
           },
           cwd,
           theme,

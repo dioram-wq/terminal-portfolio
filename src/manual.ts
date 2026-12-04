@@ -56,6 +56,13 @@ const PAGES = {
       'A missing file or a directory prints a shell error.',
     ],
   },
+  wc: {
+    synopsis: 'wc [-lwc] file...',
+    description: [
+      'Count lines, words, and characters in each file and print them with the path.',
+      '-l, -w, and -c select counts. More than one file adds a total. A missing path or a directory prints a shell error.',
+    ],
+  },
   cd: {
     synopsis: 'cd [path]',
     description: [

@@ -6,6 +6,7 @@ export const COMMANDS = [
   { name: 'resume', description: 'Show education and skills' },
   { name: 'ls', description: 'List directory contents' },
   { name: 'cat', description: 'Print a file' },
+  { name: 'wc', description: 'Count lines, words, and characters' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },
   { name: 'tree', description: 'Print the directory tree' },

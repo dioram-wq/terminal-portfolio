@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -275,6 +275,167 @@ export function catLines(args: readonly string[], cwd = ''): string[] {
 
 export function pwdLines(cwd: string): string[] {
   return [formatCwd(cwd)]
+}
+
+type WcCounts = {
+  lines: number
+  words: number
+  chars: number
+}
+
+type WcFields = {
+  lines: boolean
+  words: boolean
+  chars: boolean
+}
+
+// A stored line is one text line. Its newline counts as a character, so the
+// line count matches the lines cat prints.
+function countFile(lines: readonly string[]): WcCounts {
+  let words = 0
+  let chars = 0
+  for (const line of lines) {
+    words += line.split(/\s+/).filter((word) => word !== '').length
+    chars += line.length + 1
+  }
+  return { lines: lines.length, words, chars }
+}
+
+function parseWcArgs(
+  args: readonly string[],
+):
+  | { ok: true; fields: WcFields; paths: string[] }
+  | { ok: false; message: string } {
+  let lines = false
+  let words = false
+  let chars = false
+  let sawFlag = false
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (const arg of args) {
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      for (const flag of arg.slice(1)) {
+        if (flag === 'l') {
+          lines = true
+        } else if (flag === 'w') {
+          words = true
+        } else if (flag === 'c') {
+          chars = true
+        } else {
+          return { ok: false, message: `wc: invalid option -- '${flag}'` }
+        }
+      }
+      sawFlag = true
+      continue
+    }
+
+    paths.push(arg)
+  }
+
+  if (paths.length === 0) {
+    return { ok: false, message: 'wc: missing operand' }
+  }
+
+  return {
+    ok: true,
+    fields: sawFlag
+      ? { lines, words, chars }
+      : { lines: true, words: true, chars: true },
+    paths,
+  }
+}
+
+function wcWidth(values: readonly number[]): number {
+  return values.reduce(
+    (width, value) => Math.max(width, String(value).length),
+    1,
+  )
+}
+
+function shownCounts(counts: WcCounts, fields: WcFields): number[] {
+  const shown: number[] = []
+  if (fields.lines) {
+    shown.push(counts.lines)
+  }
+  if (fields.words) {
+    shown.push(counts.words)
+  }
+  if (fields.chars) {
+    shown.push(counts.chars)
+  }
+  return shown
+}
+
+function formatWc(
+  counts: WcCounts,
+  fields: WcFields,
+  label: string,
+  width: number,
+): string {
+  const columns = shownCounts(counts, fields).map((value) =>
+    String(value).padStart(width),
+  )
+  return `${columns.join(' ')} ${label}`
+}
+
+export function wcLines(args: readonly string[], cwd = ''): string[] {
+  const request = parseWcArgs(args)
+  if (!request.ok) {
+    return [request.message]
+  }
+
+  const rows: Array<
+    | { kind: 'error'; line: string }
+    | { kind: 'count'; counts: WcCounts; label: string }
+  > = []
+  const total: WcCounts = { lines: 0, words: 0, chars: 0 }
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      rows.push({ kind: 'error', line: pathError('wc', target, found.reason) })
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      rows.push({
+        kind: 'error',
+        line: pathError('wc', target, 'directory'),
+      })
+      continue
+    }
+
+    const counts = countFile(found.node.lines)
+    rows.push({ kind: 'count', counts, label: target })
+    total.lines += counts.lines
+    total.words += counts.words
+    total.chars += counts.chars
+  }
+
+  const counted = rows.flatMap((row) =>
+    row.kind === 'count' ? [row.counts] : [],
+  )
+  if (request.paths.length > 1) {
+    counted.push(total)
+  }
+  const width = wcWidth(
+    counted.flatMap((counts) => shownCounts(counts, request.fields)),
+  )
+
+  const lines = rows.map((row) =>
+    row.kind === 'error'
+      ? row.line
+      : formatWc(row.counts, request.fields, row.label, width),
+  )
+  if (request.paths.length > 1) {
+    lines.push(formatWc(total, request.fields, 'total', width))
+  }
+  return lines
 }
 
 function countNodes(directory: FsDirectory): {
