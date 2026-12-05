@@ -1107,6 +1107,273 @@ describe('wc', () => {
   })
 })
 
+describe('head and tail', () => {
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  function withHeader(path: string, body: readonly string[]): string[] {
+    return [`==> ${path} <==`, ...body]
+  }
+
+  it('prints the first or last 10 lines, or the whole file when it is shorter', () => {
+    expect(runLine('head about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'head about.txt',
+      cwd: '',
+    })
+    expect(runLine('tail resume.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'tail resume.txt',
+      cwd: '',
+    })
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(text.length).toBeLessThanOrEqual(10)
+      expect(outputLines(`head ${path}`)).toEqual(text.slice(0, 10))
+      expect(outputLines(`tail ${path}`)).toEqual(text.slice(-10))
+      expect(outputLines(`head -n 10 ${path}`)).toEqual(
+        outputLines(`head ${path}`),
+      )
+      expect(outputLines(`tail -n 10 ${path}`)).toEqual(
+        outputLines(`tail ${path}`),
+      )
+    }
+
+    const resumeText = outputLines('cat resume.txt')
+    expect(resumeText.length).toBeGreaterThan(1)
+    expect(resumeText).toContain('')
+    expect(outputLines('head resume.txt')).toEqual(resumeText)
+    expect(outputLines('tail resume.txt')).toEqual(resumeText)
+    expect(outputLines('head about.txt').join('\n')).not.toContain('coming soon')
+    expect(outputLines('tail about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('head about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('tail about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('head about.txt', 'amber')).toBe('amber')
+    expect(themeAfter('tail resume.txt', 'mono')).toBe('mono')
+    expect(themeToStore('head about.txt', 'amber')).toBeNull()
+    expect(themeToStore('tail resume.txt', 'mono')).toBeNull()
+  })
+
+  it('prints the count given by -n', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+    const blankAt = resumeText.indexOf('')
+
+    expect(aboutText.length).toBeGreaterThan(2)
+    expect(resumeText.length).toBeGreaterThan(4)
+    expect(blankAt).toBeGreaterThan(0)
+
+    expect(outputLines('head -n 1 about.txt')).toEqual(aboutText.slice(0, 1))
+    expect(outputLines('head -n 2 about.txt')).toEqual(aboutText.slice(0, 2))
+    expect(outputLines('tail -n 1 about.txt')).toEqual(aboutText.slice(-1))
+    expect(outputLines('tail -n 2 resume.txt')).toEqual(resumeText.slice(-2))
+    expect(outputLines('head -n 4 resume.txt')).toEqual(resumeText.slice(0, 4))
+    expect(outputLines('tail -n 4 resume.txt')).toEqual(resumeText.slice(-4))
+    expect(outputLines('head -n1 about.txt')).toEqual(aboutText.slice(0, 1))
+    expect(outputLines('tail -n2 resume.txt')).toEqual(resumeText.slice(-2))
+    expect(outputLines('head -n 01 about.txt')).toEqual(aboutText.slice(0, 1))
+    expect(outputLines('head about.txt -n 2')).toEqual(
+      outputLines('head -n 2 about.txt'),
+    )
+    expect(outputLines('tail resume.txt -n 2')).toEqual(
+      outputLines('tail -n 2 resume.txt'),
+    )
+    expect(outputLines('head -n 2 -n 1 about.txt')).toEqual(aboutText.slice(0, 1))
+    expect(outputLines('tail -n 1 -n 3 resume.txt')).toEqual(resumeText.slice(-3))
+    expect(outputLines('head -n 2 -- about.txt')).toEqual(aboutText.slice(0, 2))
+    expect(outputLines('tail -- resume.txt')).toEqual(resumeText)
+    expect(outputLines('  head   -n   2   about.txt  ')).toEqual(
+      aboutText.slice(0, 2),
+    )
+    expect(runLine('  head   -n   2   about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  head   -n   2   about.txt  ',
+      cwd: '',
+    })
+    expect(outputLines('head -n 100 about.txt')).toEqual(aboutText)
+    expect(outputLines('tail -n 100 resume.txt')).toEqual(resumeText)
+    expect(outputLines(`head -n ${resumeText.length} resume.txt`)).toEqual(
+      resumeText,
+    )
+    expect(outputLines(`head -n ${resumeText.length - 1} resume.txt`)).toEqual(
+      resumeText.slice(0, -1),
+    )
+    expect(outputLines(`tail -n ${resumeText.length} resume.txt`)).toEqual(
+      resumeText,
+    )
+    expect(outputLines(`tail -n ${resumeText.length - 1} resume.txt`)).toEqual(
+      resumeText.slice(1),
+    )
+    expect(outputLines(`head -n ${blankAt + 1} resume.txt`).at(-1)).toBe('')
+    expect(outputLines('head -n 1 resume.txt')).not.toEqual(
+      outputLines('tail -n 1 resume.txt'),
+    )
+  })
+
+  it('prints a header when several files are given', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+
+    expect(outputLines('head -n 1 about.txt resume.txt')).toEqual([
+      ...withHeader('about.txt', aboutText.slice(0, 1)),
+      '',
+      ...withHeader('resume.txt', resumeText.slice(0, 1)),
+    ])
+    expect(outputLines('tail -n 1 about.txt resume.txt')).toEqual([
+      ...withHeader('about.txt', aboutText.slice(-1)),
+      '',
+      ...withHeader('resume.txt', resumeText.slice(-1)),
+    ])
+    expect(outputLines('head about.txt resume.txt')).toEqual([
+      ...withHeader('about.txt', aboutText),
+      '',
+      ...withHeader('resume.txt', resumeText),
+    ])
+    expect(outputLines('head -n 2 foo about.txt')).toEqual([
+      'head: foo: No such file or directory',
+      '',
+      ...withHeader('about.txt', aboutText.slice(0, 2)),
+    ])
+    expect(outputLines('tail missing-a missing-b')).toEqual([
+      'tail: missing-a: No such file or directory',
+      '',
+      'tail: missing-b: No such file or directory',
+    ])
+  })
+
+  it('resolves paths from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+    const project = projects[0]
+    const projectPath = `${project?.name}.txt`
+    const projectText = outputLines(`cat projects/${projectPath}`)
+
+    expect(outputLines('head -n 2 ../about.txt', 'projects')).toEqual(
+      aboutText.slice(0, 2),
+    )
+    expect(outputLines('tail -n 1 ~/about.txt', 'projects')).toEqual(
+      aboutText.slice(-1),
+    )
+    expect(outputLines('head -n 1 /about.txt', 'projects')).toEqual(
+      aboutText.slice(0, 1),
+    )
+    expect(outputLines('tail -n 2 ./about.txt')).toEqual(aboutText.slice(-2))
+    expect(outputLines(`head -n 1 ${projectPath}`, 'projects')).toEqual(
+      projectText.slice(0, 1),
+    )
+    expect(outputLines(`tail -n 1 ${projectPath}`, 'projects')).toEqual(
+      projectText.slice(-1),
+    )
+    expect(outputLines('tail about.txt', 'projects')).toEqual([
+      'tail: about.txt: No such file or directory',
+    ])
+    expect(outputLines('head -n 2 projects/../about.txt')).toEqual(
+      aboutText.slice(0, 2),
+    )
+    expect(outputLines('tail -n 1 ~/resume.txt')).toEqual(resumeText.slice(-1))
+    expect(cwdAfter('head -n 1 ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('tail ../resume.txt', 'projects')).toBe('projects')
+  })
+
+  it('reports a missing operand, a bad count, a missing path, and a directory', () => {
+    for (const command of ['head', 'tail'] as const) {
+      expect(outputLines(command)).toEqual([`${command}: missing operand`])
+      expect(outputLines(`${command} -n`)).toEqual([
+        `${command}: option requires an argument -- 'n'`,
+      ])
+      expect(outputLines(`${command} -n 2`)).toEqual([
+        `${command}: missing operand`,
+      ])
+      expect(outputLines(`${command} --`)).toEqual([
+        `${command}: missing operand`,
+      ])
+      expect(outputLines(`${command} -x about.txt`)).toEqual([
+        `${command}: invalid option -- 'x'`,
+      ])
+      expect(outputLines(`${command} -n 0 about.txt`)).toEqual([
+        `${command}: invalid number of lines: '0'`,
+      ])
+      expect(outputLines(`${command} -n0 about.txt`)).toEqual([
+        `${command}: invalid number of lines: '0'`,
+      ])
+      expect(outputLines(`${command} -n -1 about.txt`)).toEqual([
+        `${command}: invalid number of lines: '-1'`,
+      ])
+      expect(outputLines(`${command} -n foo about.txt`)).toEqual([
+        `${command}: invalid number of lines: 'foo'`,
+      ])
+      expect(outputLines(`${command} -n 1.5 about.txt`)).toEqual([
+        `${command}: invalid number of lines: '1.5'`,
+      ])
+      expect(outputLines(`${command} -n +2 about.txt`)).toEqual([
+        `${command}: invalid number of lines: '+2'`,
+      ])
+      expect(outputLines(`${command} foo`)).toEqual([
+        `${command}: foo: No such file or directory`,
+      ])
+      expect(outputLines(`${command} -- -n`)).toEqual([
+        `${command}: -n: No such file or directory`,
+      ])
+      expect(outputLines(`${command} projects`)).toEqual([
+        `${command}: projects: Is a directory`,
+      ])
+      expect(outputLines(`${command} projects/`)).toEqual([
+        `${command}: projects/: Is a directory`,
+      ])
+      expect(outputLines(`${command} about.txt/`)).toEqual([
+        `${command}: about.txt/: Not a directory`,
+      ])
+      expect(outputLines(`${command} about.txt/extra`)).toEqual([
+        `${command}: about.txt/extra: Not a directory`,
+      ])
+      expect(cwdAfter(`${command} nope`, 'projects')).toBe('projects')
+      expect(cwdAfter(`${command} projects`)).toBe('')
+      expect(outputLines(`${command} nope`).join('\n')).not.toContain(
+        'coming soon',
+      )
+    }
+
+    expect(outputLines('HEAD')).toEqual(['command not found: HEAD'])
+    expect(outputLines('TAIL')).toEqual(['command not found: TAIL'])
+  })
+
+  it('lists head and tail in help and prints their manual pages', () => {
+    const width = Math.max(...COMMANDS.map((command) => command.name.length))
+    const lines = outputLines('help')
+
+    expect(
+      COMMANDS.find((command) => command.name === 'head')?.description,
+    ).toBe('Print the first lines of a file')
+    expect(
+      COMMANDS.find((command) => command.name === 'tail')?.description,
+    ).toBe('Print the last lines of a file')
+
+    for (const name of ['head', 'tail'] as const) {
+      const command = COMMANDS.find((entry) => entry.name === name)
+      expect(lines).toContain(`${name.padEnd(width)}  ${command?.description}`)
+    }
+    expect(lines.map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const headPage = outputLines('man head')
+    expect(headPage).toEqual(manCommand(['head']))
+    expect(headPage).toContain('    head — Print the first lines of a file')
+    expect(headPage).toContain('    head [-n lines] file...')
+
+    const tailPage = outputLines('man tail')
+    expect(tailPage).toEqual(manCommand(['tail']))
+    expect(tailPage).toContain('    tail — Print the last lines of a file')
+    expect(tailPage).toContain('    tail [-n lines] file...')
+    expect(headPage.join('\n')).not.toContain('coming soon')
+    expect(tailPage.join('\n')).not.toContain('coming soon')
+  })
+})
+
 describe('man', () => {
   it('prints the manual page and keeps the directory and theme', () => {
     expect(runLine('man cd')[0]).toEqual({

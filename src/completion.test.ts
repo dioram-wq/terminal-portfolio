@@ -663,4 +663,105 @@ describe('path completion', () => {
       matches: ['wc'],
     })
   })
+
+  it('completes head and tail and their path arguments', () => {
+    expect(completeCommand('head')).toEqual({
+      line: 'head ',
+      matches: ['head'],
+    })
+
+    expect(completeCommand('hea')).toEqual({
+      line: 'head ',
+      matches: ['head'],
+    })
+
+    expect(completeCommand('tail')).toEqual({
+      line: 'tail ',
+      matches: ['tail'],
+    })
+
+    expect(completeCommand('ta')).toEqual({
+      line: 'tail ',
+      matches: ['tail'],
+    })
+
+    expect(completeCommand('h')).toEqual({
+      line: 'h',
+      matches: ['help', 'head', 'history'],
+    })
+
+    expect(completeCommand('t')).toEqual({
+      line: 't',
+      matches: ['tail', 'tree', 'theme'],
+    })
+
+    expect(completeCommand('head ab')).toEqual({
+      line: 'head about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('head -n 2 ab')).toEqual({
+      line: 'head -n 2 about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('head -n2 ab')).toEqual({
+      line: 'head -n2 about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('tail pro')).toEqual({
+      line: 'tail projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('head ')).toEqual({
+      line: 'head ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('tail ')).toEqual({
+      line: 'tail ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(
+      completeCommand('tail c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'tail code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('head ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'head ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('tail ~/ab')).toEqual({
+      line: 'tail ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('head zz')).toEqual({
+      line: 'head zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man hea')).toEqual({
+      line: 'man head ',
+      matches: ['head'],
+    })
+
+    expect(completeCommand('man ta')).toEqual({
+      line: 'man tail ',
+      matches: ['tail'],
+    })
+
+    expect(completeCommand('man h')).toEqual({
+      line: 'man h',
+      matches: ['help', 'head', 'history'],
+    })
+  })
 })
