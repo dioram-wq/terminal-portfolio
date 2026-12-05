@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -436,6 +436,140 @@ export function wcLines(args: readonly string[], cwd = ''): string[] {
     lines.push(formatWc(total, request.fields, 'total', width))
   }
   return lines
+}
+
+// Each stored line is one line cat would print. head and tail count those lines.
+const defaultLineCount = 10
+
+function parsePositiveLineCount(value: string): number | null {
+  if (!/^\d+$/.test(value)) {
+    return null
+  }
+  const count = Number(value)
+  if (!Number.isSafeInteger(count) || count < 1) {
+    return null
+  }
+  return count
+}
+
+function parseSliceArgs(
+  command: 'head' | 'tail',
+  args: readonly string[],
+):
+  | { ok: true; count: number; paths: string[] }
+  | { ok: false; message: string } {
+  let count = defaultLineCount
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? ''
+
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (
+      !optionsDone &&
+      (arg === '-n' || (arg.startsWith('-n') && arg.length > 2))
+    ) {
+      const inline = arg === '-n' ? undefined : arg.slice(2)
+      const value = inline ?? args[index + 1]
+      if (value === undefined) {
+        return {
+          ok: false,
+          message: `${command}: option requires an argument -- 'n'`,
+        }
+      }
+      if (inline === undefined) {
+        index += 1
+      }
+      const parsed = parsePositiveLineCount(value)
+      if (parsed === null) {
+        return {
+          ok: false,
+          message: `${command}: invalid number of lines: '${value}'`,
+        }
+      }
+      count = parsed
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      return {
+        ok: false,
+        message: `${command}: invalid option -- '${arg[1] ?? ''}'`,
+      }
+    }
+
+    paths.push(arg)
+  }
+
+  if (paths.length === 0) {
+    return { ok: false, message: `${command}: missing operand` }
+  }
+
+  return { ok: true, count, paths }
+}
+
+function takeLines(
+  lines: readonly string[],
+  count: number,
+  from: 'start' | 'end',
+): string[] {
+  if (from === 'start') {
+    return lines.slice(0, count)
+  }
+  return lines.slice(Math.max(0, lines.length - count))
+}
+
+function sliceLines(
+  command: 'head' | 'tail',
+  args: readonly string[],
+  cwd: string,
+): string[] {
+  const request = parseSliceArgs(command, args)
+  if (!request.ok) {
+    return [request.message]
+  }
+
+  const from = command === 'head' ? 'start' : 'end'
+  const blocks: string[][] = []
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      blocks.push([pathError(command, target, found.reason)])
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      blocks.push([pathError(command, target, 'directory')])
+      continue
+    }
+
+    const body = takeLines(found.node.lines, request.count, from)
+    blocks.push(
+      request.paths.length > 1 ? [`==> ${target} <==`, ...body] : [...body],
+    )
+  }
+
+  const lines: string[] = []
+  for (const block of blocks) {
+    if (lines.length > 0) {
+      lines.push('')
+    }
+    lines.push(...block)
+  }
+  return lines
+}
+
+export function headLines(args: readonly string[], cwd = ''): string[] {
+  return sliceLines('head', args, cwd)
+}
+
+export function tailLines(args: readonly string[], cwd = ''): string[] {
+  return sliceLines('tail', args, cwd)
 }
 
 function countNodes(directory: FsDirectory): {

@@ -15,7 +15,7 @@ export type CompletionContext = {
   ) => readonly DirectoryEntry[] | null
 }
 
-const PATH_COMMANDS = ['ls', 'cat', 'cd', 'tree', 'wc'] as const
+const PATH_COMMANDS = ['ls', 'cat', 'head', 'tail', 'cd', 'tree', 'wc'] as const
 
 type PathCommand = (typeof PATH_COMMANDS)[number]
 
@@ -49,7 +49,7 @@ function longestCommonPrefix(names: readonly string[]): string {
 }
 
 function pathArgument(line: string): PathArgument | null {
-  const match = /^(ls|cat|cd|tree|wc)(\s+)([\s\S]*)$/.exec(line)
+  const match = /^(ls|cat|head|tail|cd|tree|wc)(\s+)([\s\S]*)$/.exec(line)
   if (!match) {
     return null
   }

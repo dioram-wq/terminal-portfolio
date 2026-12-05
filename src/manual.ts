@@ -56,6 +56,20 @@ const PAGES = {
       'A missing file or a directory prints a shell error.',
     ],
   },
+  head: {
+    synopsis: 'head [-n lines] file...',
+    description: [
+      'Print the first lines of each file. The default count is 10, and -n sets it.',
+      'More than one file adds a header. A missing path, a directory, or a bad count prints a shell error.',
+    ],
+  },
+  tail: {
+    synopsis: 'tail [-n lines] file...',
+    description: [
+      'Print the last lines of each file. The default count is 10, and -n sets it.',
+      'More than one file adds a header. A missing path, a directory, or a bad count prints a shell error.',
+    ],
+  },
   wc: {
     synopsis: 'wc [-lwc] file...',
     description: [

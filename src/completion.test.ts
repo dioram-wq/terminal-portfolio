@@ -76,7 +76,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('h')).toEqual({
       line: 'h',
-      matches: ['help', 'history'],
+      matches: ['help', 'head', 'history'],
     })
   })
 
@@ -152,7 +152,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('t')).toEqual({
       line: 't',
-      matches: ['tree', 'theme'],
+      matches: ['tail', 'tree', 'theme'],
     })
   })
 
@@ -184,7 +184,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('man h')).toEqual({
       line: 'man h',
-      matches: ['help', 'history'],
+      matches: ['help', 'head', 'history'],
     })
 
     expect(completeCommand('man he', ['help', 'hello', 'history'])).toEqual({

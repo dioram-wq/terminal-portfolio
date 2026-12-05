@@ -4,10 +4,12 @@ import {
   aboutText,
   catLines,
   changeDirectory,
+  headLines,
   lsLines,
   projectsText,
   pwdLines,
   resumeText,
+  tailLines,
   treeLines,
   wcLines,
 } from './filesystem.ts'
@@ -114,6 +116,26 @@ function effectFor(
           effect: {
             kind: 'append',
             entries: [echo, ...output(catLines(parsed.args, cwd))],
+          },
+          cwd,
+          theme,
+        }
+      }
+      if (parsed.name === 'head') {
+        return {
+          effect: {
+            kind: 'append',
+            entries: [echo, ...output(headLines(parsed.args, cwd))],
+          },
+          cwd,
+          theme,
+        }
+      }
+      if (parsed.name === 'tail') {
+        return {
+          effect: {
+            kind: 'append',
+            entries: [echo, ...output(tailLines(parsed.args, cwd))],
           },
           cwd,
           theme,
