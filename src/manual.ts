@@ -77,6 +77,13 @@ const PAGES = {
       '-l, -w, and -c select counts. More than one file adds a total. A missing path or a directory prints a shell error.',
     ],
   },
+  grep: {
+    synopsis: 'grep [-in] pattern file...',
+    description: [
+      'Print each line that contains the pattern. The match is a case-sensitive substring, and -i ignores case.',
+      '-n prefixes the line number. More than one file prefixes the path. A missing pattern prints a usage error. A missing path or a directory prints a shell error.',
+    ],
+  },
   cd: {
     synopsis: 'cd [path]',
     description: [

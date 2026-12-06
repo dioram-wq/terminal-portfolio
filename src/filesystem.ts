@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -570,6 +570,129 @@ export function headLines(args: readonly string[], cwd = ''): string[] {
 
 export function tailLines(args: readonly string[], cwd = ''): string[] {
   return sliceLines('tail', args, cwd)
+}
+
+// A match is a substring of one stored line, the same lines cat would print.
+const grepUsage = 'usage: grep [-in] pattern file...'
+
+function parseGrepArgs(
+  args: readonly string[],
+):
+  | {
+      ok: true
+      ignoreCase: boolean
+      lineNumbers: boolean
+      pattern: string
+      paths: string[]
+    }
+  | { ok: false; message: string } {
+  let ignoreCase = false
+  let lineNumbers = false
+  let optionsDone = false
+  let pattern: string | undefined
+  const paths: string[] = []
+
+  for (const arg of args) {
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      for (const flag of arg.slice(1)) {
+        if (flag === 'i') {
+          ignoreCase = true
+        } else if (flag === 'n') {
+          lineNumbers = true
+        } else {
+          return { ok: false, message: `grep: invalid option -- '${flag}'` }
+        }
+      }
+      continue
+    }
+
+    if (pattern === undefined) {
+      pattern = arg
+      continue
+    }
+
+    paths.push(arg)
+  }
+
+  if (pattern === undefined) {
+    return { ok: false, message: grepUsage }
+  }
+
+  if (paths.length === 0) {
+    return { ok: false, message: 'grep: missing operand' }
+  }
+
+  return { ok: true, ignoreCase, lineNumbers, pattern, paths }
+}
+
+function lineMatches(
+  line: string,
+  pattern: string,
+  ignoreCase: boolean,
+): boolean {
+  if (!ignoreCase) {
+    return line.includes(pattern)
+  }
+  return line.toLowerCase().includes(pattern.toLowerCase())
+}
+
+function formatGrepMatch(
+  line: string,
+  index: number,
+  path: string,
+  showPath: boolean,
+  lineNumbers: boolean,
+): string {
+  const parts: string[] = []
+  if (showPath) {
+    parts.push(path)
+  }
+  if (lineNumbers) {
+    parts.push(String(index + 1))
+  }
+  if (parts.length === 0) {
+    return line
+  }
+  return `${parts.join(':')}:${line}`
+}
+
+export function grepLines(args: readonly string[], cwd = ''): string[] {
+  const request = parseGrepArgs(args)
+  if (!request.ok) {
+    return [request.message]
+  }
+
+  const showPath = request.paths.length > 1
+  const lines: string[] = []
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      lines.push(pathError('grep', target, found.reason))
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      lines.push(pathError('grep', target, 'directory'))
+      continue
+    }
+
+    for (let index = 0; index < found.node.lines.length; index += 1) {
+      const line = found.node.lines[index] ?? ''
+      if (!lineMatches(line, request.pattern, request.ignoreCase)) {
+        continue
+      }
+      lines.push(
+        formatGrepMatch(line, index, target, showPath, request.lineNumbers),
+      )
+    }
+  }
+
+  return lines
 }
 
 function countNodes(directory: FsDirectory): {

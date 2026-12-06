@@ -9,6 +9,7 @@ import {
   projectsText,
   pwdLines,
   resumeText,
+  grepLines,
   tailLines,
   treeLines,
   wcLines,
@@ -146,6 +147,16 @@ function effectFor(
           effect: {
             kind: 'append',
             entries: [echo, ...output(wcLines(parsed.args, cwd))],
+          },
+          cwd,
+          theme,
+        }
+      }
+      if (parsed.name === 'grep') {
+        return {
+          effect: {
+            kind: 'append',
+            entries: [echo, ...output(grepLines(parsed.args, cwd))],
           },
           cwd,
           theme,

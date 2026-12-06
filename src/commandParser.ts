@@ -9,6 +9,7 @@ export const COMMANDS = [
   { name: 'head', description: 'Print the first lines of a file' },
   { name: 'tail', description: 'Print the last lines of a file' },
   { name: 'wc', description: 'Count lines, words, and characters' },
+  { name: 'grep', description: 'Print lines that match a pattern' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },
   { name: 'tree', description: 'Print the directory tree' },
