@@ -1374,6 +1374,289 @@ describe('head and tail', () => {
   })
 })
 
+describe('grep', () => {
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  function matching(
+    text: readonly string[],
+    pattern: string,
+    ignoreCase = false,
+  ): string[] {
+    const needle = ignoreCase ? pattern.toLowerCase() : pattern
+    return text.filter((line) =>
+      (ignoreCase ? line.toLowerCase() : line).includes(needle),
+    )
+  }
+
+  function numbered(
+    text: readonly string[],
+    pattern: string,
+    ignoreCase = false,
+  ): string[] {
+    const needle = ignoreCase ? pattern.toLowerCase() : pattern
+    return text.flatMap((line, index) => {
+      const haystack = ignoreCase ? line.toLowerCase() : line
+      return haystack.includes(needle) ? [`${index + 1}:${line}`] : []
+    })
+  }
+
+  function prefixed(path: string, lines: readonly string[]): string[] {
+    return lines.map((line) => `${path}:${line}`)
+  }
+
+  it('prints lines that contain the pattern', () => {
+    expect(runLine('grep Diogo about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'grep Diogo about.txt',
+      cwd: '',
+    })
+
+    const aboutText = outputLines('cat about.txt')
+    expect(aboutText.some((line) => line.includes('Diogo'))).toBe(true)
+    expect(aboutText.some((line) => line.includes('Labs') && !line.startsWith('Labs'))).toBe(
+      true,
+    )
+    expect(outputLines('grep Diogo about.txt')).toEqual(matching(aboutText, 'Diogo'))
+    expect(outputLines('grep Labs about.txt')).toEqual(matching(aboutText, 'Labs'))
+    expect(outputLines('grep (TMU) about.txt')).toEqual(matching(aboutText, '(TMU)'))
+    expect(matching(aboutText, '(TMU)')).toHaveLength(1)
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      const sample = text.find((line) => line.trim() !== '') ?? ''
+      const pattern = sample.trim().slice(0, 4)
+      expect(pattern).not.toMatch(/\s/)
+      expect(matching(text, pattern).length).toBeGreaterThan(0)
+      expect(outputLines(`grep ${pattern} ${path}`)).toEqual(matching(text, pattern))
+    }
+
+    const projectText = outputLines('cat projects/code-racer.txt')
+    expect(projectText.some((line) => line.includes('.'))).toBe(true)
+    expect(projectText.some((line) => !line.includes('.'))).toBe(true)
+    expect(outputLines('grep . projects/code-racer.txt')).toEqual(
+      matching(projectText, '.'),
+    )
+    expect(outputLines('grep . projects/code-racer.txt').length).toBeLessThan(
+      projectText.length,
+    )
+
+    const resumeText = outputLines('cat resume.txt')
+    expect(resumeText).toContain('')
+    expect(matching(resumeText, 'and').length).toBeGreaterThan(1)
+    expect(outputLines('grep and resume.txt')).toEqual(matching(resumeText, 'and'))
+    expect(outputLines('grep and resume.txt')).not.toContain('')
+    expect(outputLines('grep   Diogo   about.txt')[0]).toBe(
+      matching(aboutText, 'Diogo')[0],
+    )
+    expect(outputLines('grep Diogo about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+    expect(cwdAfter('grep Diogo about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('grep Diogo about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('grep Diogo about.txt', 'amber')).toBeNull()
+  })
+
+  it('ignores case with -i and prefixes line numbers with -n', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+    expect(aboutText.some((line) => line.includes('diogo'))).toBe(false)
+    expect(matching(aboutText, 'diogo', true)).toEqual(matching(aboutText, 'Diogo'))
+
+    expect(outputLines('grep diogo about.txt')).toEqual([])
+    expect(outputLines('grep -i diogo about.txt')).toEqual(
+      matching(aboutText, 'diogo', true),
+    )
+    expect(outputLines('grep -i DIOGO about.txt')).toEqual(
+      matching(aboutText, 'Diogo'),
+    )
+    expect(outputLines('grep diogo -i about.txt')).toEqual(
+      outputLines('grep -i diogo about.txt'),
+    )
+    expect(outputLines('grep -i toronto resume.txt')).toEqual(
+      matching(resumeText, 'toronto', true),
+    )
+    expect(matching(resumeText, 'toronto', true).length).toBeGreaterThan(0)
+
+    const numberedDiogo = numbered(aboutText, 'Diogo')
+    expect(numberedDiogo).toEqual(['1:Diogo Ramos'])
+    expect(outputLines('grep -n Diogo about.txt')).toEqual(numberedDiogo)
+    expect(outputLines('grep -n Toronto about.txt')).toEqual(
+      numbered(aboutText, 'Toronto'),
+    )
+    expect(numbered(aboutText, 'Toronto')[0]?.startsWith('2:')).toBe(true)
+    expect(outputLines('grep -n -i diogo about.txt')).toEqual(
+      numbered(aboutText, 'diogo', true),
+    )
+    expect(outputLines('grep -in diogo about.txt')).toEqual(
+      numbered(aboutText, 'diogo', true),
+    )
+    expect(outputLines('grep -ni diogo about.txt')).toEqual(
+      outputLines('grep -in diogo about.txt'),
+    )
+    expect(outputLines('grep Diogo about.txt -n')).toEqual(
+      outputLines('grep -n Diogo about.txt'),
+    )
+    expect(outputLines('grep -n -- Diogo about.txt')).toEqual(numberedDiogo)
+    expect(outputLines('  grep   -n   Diogo   about.txt  ')).toEqual(numberedDiogo)
+    expect(runLine('  grep   -n   Diogo   about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  grep   -n   Diogo   about.txt  ',
+      cwd: '',
+    })
+  })
+
+  it('prefixes each match with the path when several files are given', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+    expect(matching(aboutText, 'Toronto').length).toBeGreaterThan(0)
+    expect(matching(resumeText, 'Toronto').length).toBeGreaterThan(0)
+    expect(matching(resumeText, 'Diogo')).toEqual([])
+
+    expect(outputLines('grep Toronto about.txt')).toEqual(
+      matching(aboutText, 'Toronto'),
+    )
+    expect(outputLines('grep Toronto about.txt resume.txt')).toEqual([
+      ...prefixed('about.txt', matching(aboutText, 'Toronto')),
+      ...prefixed('resume.txt', matching(resumeText, 'Toronto')),
+    ])
+    expect(outputLines('grep -n Toronto about.txt resume.txt')).toEqual([
+      ...prefixed('about.txt', numbered(aboutText, 'Toronto')),
+      ...prefixed('resume.txt', numbered(resumeText, 'Toronto')),
+    ])
+    expect(outputLines('grep -i toronto about.txt resume.txt')).toEqual([
+      ...prefixed('about.txt', matching(aboutText, 'toronto', true)),
+      ...prefixed('resume.txt', matching(resumeText, 'toronto', true)),
+    ])
+    expect(outputLines('grep Diogo resume.txt about.txt')).toEqual(
+      prefixed('about.txt', matching(aboutText, 'Diogo')),
+    )
+    expect(outputLines('grep Diogo foo about.txt')).toEqual([
+      'grep: foo: No such file or directory',
+      ...prefixed('about.txt', matching(aboutText, 'Diogo')),
+    ])
+    expect(outputLines('grep zzzz about.txt resume.txt')).toEqual([])
+  })
+
+  it('prints nothing when nothing matches', () => {
+    expect(outputLines('grep zzzz about.txt')).toEqual([])
+    expect(outputLines('grep -n zzzz about.txt')).toEqual([])
+    expect(outputLines('grep -i zzzz about.txt resume.txt')).toEqual([])
+    expect(runLine('grep zzzz about.txt')).toEqual([
+      { kind: 'echo', line: 'grep zzzz about.txt', cwd: '' },
+    ])
+  })
+
+  it('resolves paths from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    const project = projects[0]
+    const projectPath = `${project?.name}.txt`
+    const projectText = outputLines(`cat projects/${projectPath}`)
+    const pattern = 'code'
+    expect(matching(projectText, pattern).length).toBeGreaterThan(0)
+
+    expect(outputLines('grep Diogo ../about.txt', 'projects')).toEqual(
+      matching(aboutText, 'Diogo'),
+    )
+    expect(outputLines('grep Diogo ~/about.txt', 'projects')).toEqual(
+      matching(aboutText, 'Diogo'),
+    )
+    expect(outputLines('grep Diogo /about.txt', 'projects')).toEqual(
+      matching(aboutText, 'Diogo'),
+    )
+    expect(outputLines('grep Diogo ./about.txt')).toEqual(
+      matching(aboutText, 'Diogo'),
+    )
+    expect(outputLines(`grep ${pattern} ${projectPath}`, 'projects')).toEqual(
+      matching(projectText, pattern),
+    )
+    expect(outputLines('grep Diogo about.txt', 'projects')).toEqual([
+      'grep: about.txt: No such file or directory',
+    ])
+    expect(outputLines('grep Diogo projects/../about.txt')).toEqual(
+      matching(aboutText, 'Diogo'),
+    )
+    expect(outputLines('grep -n Diogo ~/about.txt', 'projects')).toEqual(
+      numbered(aboutText, 'Diogo'),
+    )
+    expect(cwdAfter('grep Diogo ../about.txt', 'projects')).toBe('projects')
+  })
+
+  it('reports a missing pattern, a missing path, and a directory', () => {
+    expect(outputLines('grep')).toEqual(['usage: grep [-in] pattern file...'])
+    expect(outputLines('grep -i')).toEqual(['usage: grep [-in] pattern file...'])
+    expect(outputLines('grep -n')).toEqual(['usage: grep [-in] pattern file...'])
+    expect(outputLines('grep -in')).toEqual(['usage: grep [-in] pattern file...'])
+    expect(outputLines('grep --')).toEqual(['usage: grep [-in] pattern file...'])
+    expect(outputLines('grep Diogo')).toEqual(['grep: missing operand'])
+    expect(outputLines('grep -i Diogo')).toEqual(['grep: missing operand'])
+    expect(outputLines('grep -n Diogo')).toEqual(['grep: missing operand'])
+    expect(outputLines('grep -x Diogo about.txt')).toEqual([
+      "grep: invalid option -- 'x'",
+    ])
+    expect(outputLines('grep -ix Diogo about.txt')).toEqual([
+      "grep: invalid option -- 'x'",
+    ])
+    expect(outputLines('grep -n1 Diogo about.txt')).toEqual([
+      "grep: invalid option -- '1'",
+    ])
+    expect(outputLines('grep Diogo foo')).toEqual([
+      'grep: foo: No such file or directory',
+    ])
+    expect(outputLines('grep -- -n about.txt')).toEqual([])
+    expect(outputLines('grep -- Diogo about.txt')).toEqual(
+      matching(outputLines('cat about.txt'), 'Diogo'),
+    )
+    expect(outputLines('grep Diogo about.txt -- -n')).toEqual([
+      ...prefixed('about.txt', matching(outputLines('cat about.txt'), 'Diogo')),
+      'grep: -n: No such file or directory',
+    ])
+    expect(outputLines('grep Diogo projects')).toEqual([
+      'grep: projects: Is a directory',
+    ])
+    expect(outputLines('grep Diogo projects/')).toEqual([
+      'grep: projects/: Is a directory',
+    ])
+    expect(outputLines('grep Diogo about.txt/')).toEqual([
+      'grep: about.txt/: Not a directory',
+    ])
+    expect(outputLines('grep Diogo about.txt/extra')).toEqual([
+      'grep: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('grep Diogo missing-a missing-b')).toEqual([
+      'grep: missing-a: No such file or directory',
+      'grep: missing-b: No such file or directory',
+    ])
+    expect(outputLines('GREP')).toEqual(['command not found: GREP'])
+    expect(cwdAfter('grep nope', 'projects')).toBe('projects')
+    expect(cwdAfter('grep Diogo projects')).toBe('')
+    expect(outputLines('grep Diogo nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists grep in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'grep')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print lines that match a pattern')
+    expect(outputLines('help')).toContain(
+      `${'grep'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man grep')
+    expect(page).toEqual(manCommand(['grep']))
+    expect(page).toContain('    grep — Print lines that match a pattern')
+    expect(page).toContain('    grep [-in] pattern file...')
+    expect(page.join('\n')).toContain('usage error')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
 describe('man', () => {
   it('prints the manual page and keeps the directory and theme', () => {
     expect(runLine('man cd')[0]).toEqual({

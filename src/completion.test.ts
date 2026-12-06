@@ -764,4 +764,85 @@ describe('path completion', () => {
       matches: ['help', 'head', 'history'],
     })
   })
+
+  it('completes grep and its path argument', () => {
+    expect(completeCommand('grep')).toEqual({
+      line: 'grep ',
+      matches: ['grep'],
+    })
+
+    expect(completeCommand('gr')).toEqual({
+      line: 'grep ',
+      matches: ['grep'],
+    })
+
+    expect(completeCommand('g')).toEqual({
+      line: 'grep ',
+      matches: ['grep'],
+    })
+
+    expect(completeCommand('grep ab')).toEqual({
+      line: 'grep about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('grep -i ab')).toEqual({
+      line: 'grep -i about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('grep -n Diogo ab')).toEqual({
+      line: 'grep -n Diogo about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('grep -in pattern pro')).toEqual({
+      line: 'grep -in pattern projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('grep pattern ')).toEqual({
+      line: 'grep pattern ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('grep pattern projects/c')).toEqual({
+      line: 'grep pattern projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('grep c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'grep code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('grep ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'grep ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('grep ~/ab')).toEqual({
+      line: 'grep ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('grep zz')).toEqual({
+      line: 'grep zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man gr')).toEqual({
+      line: 'man grep ',
+      matches: ['grep'],
+    })
+
+    expect(completeCommand('man grep')).toEqual({
+      line: 'man grep ',
+      matches: ['grep'],
+    })
+  })
 })
