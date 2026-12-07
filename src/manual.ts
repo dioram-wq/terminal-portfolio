@@ -84,6 +84,13 @@ const PAGES = {
       '-n prefixes the line number. More than one file prefixes the path. A missing pattern prints a usage error. A missing path or a directory prints a shell error.',
     ],
   },
+  find: {
+    synopsis: 'find [path] [-name pattern] [-type f|d]',
+    description: [
+      'List every path under a directory, one per line, in name order. With no path, start at the current directory. A file prints that path.',
+      '-name matches the base name with * and ?. -type f or -type d keeps that kind. A missing path prints a shell error. A bad or missing option value prints a usage error.',
+    ],
+  },
   cd: {
     synopsis: 'cd [path]',
     description: [

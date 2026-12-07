@@ -4,6 +4,7 @@ import {
   aboutText,
   catLines,
   changeDirectory,
+  findLines,
   headLines,
   lsLines,
   projectsText,
@@ -157,6 +158,16 @@ function effectFor(
           effect: {
             kind: 'append',
             entries: [echo, ...output(grepLines(parsed.args, cwd))],
+          },
+          cwd,
+          theme,
+        }
+      }
+      if (parsed.name === 'find') {
+        return {
+          effect: {
+            kind: 'append',
+            entries: [echo, ...output(findLines(parsed.args, cwd))],
           },
           cwd,
           theme,

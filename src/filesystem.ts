@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'find',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -754,6 +754,174 @@ export function treeLines(args: readonly string[], cwd = ''): string[] {
     '',
     `${countPhrase(counts.directories, 'directory', 'directories')}, ${countPhrase(counts.files, 'file', 'files')}`,
   ]
+}
+
+// find prints the start path, then every descendant, depth-first. Children are
+// visited in name order, so the listing stays stable. The printed path keeps
+// the argument as typed, or "." when it is omitted. -name matches the base
+// name: * is any sequence and ? is one character. -type keeps files or
+// directories. Both filters apply together.
+const findUsage = 'usage: find [path] [-name pattern] [-type f|d]'
+
+type FindType = 'f' | 'd'
+
+function parseFindArgs(
+  args: readonly string[],
+):
+  | { ok: true; path: string; name: string | null; type: FindType | null }
+  | { ok: false; message: string } {
+  let path: string | undefined
+  let name: string | null = null
+  let type: FindType | null = null
+  let optionsDone = false
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? ''
+
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && (arg === '-name' || arg === '-type')) {
+      const value = args[index + 1]
+      if (value === undefined) {
+        return { ok: false, message: findUsage }
+      }
+      index += 1
+      if (arg === '-name') {
+        name = value
+        continue
+      }
+      if (value !== 'f' && value !== 'd') {
+        return { ok: false, message: findUsage }
+      }
+      type = value
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      return { ok: false, message: findUsage }
+    }
+
+    if (path !== undefined) {
+      return { ok: false, message: 'find: too many arguments' }
+    }
+    path = arg
+  }
+
+  return { ok: true, path: path ?? '.', name, type }
+}
+
+function baseName(path: string): string {
+  if (path === '/' || path === '~') {
+    return path
+  }
+  const stripped = path.endsWith('/') ? path.replace(/\/+$/, '') : path
+  if (stripped === '' || stripped === '~') {
+    return stripped === '' ? path : '~'
+  }
+  const slash = stripped.lastIndexOf('/')
+  return slash === -1 ? stripped : stripped.slice(slash + 1)
+}
+
+// * matches any sequence, including empty. ? matches one character.
+// Every other character, including ".", is literal.
+function globMatch(name: string, pattern: string): boolean {
+  let nameIndex = 0
+  let patternIndex = 0
+  let starIndex = -1
+  let matchIndex = 0
+
+  while (nameIndex < name.length) {
+    const patternChar = pattern[patternIndex]
+    if (
+      patternIndex < pattern.length &&
+      (patternChar === '?' || patternChar === name[nameIndex])
+    ) {
+      nameIndex += 1
+      patternIndex += 1
+      continue
+    }
+
+    if (patternIndex < pattern.length && patternChar === '*') {
+      starIndex = patternIndex
+      matchIndex = nameIndex
+      patternIndex += 1
+      continue
+    }
+
+    if (starIndex !== -1) {
+      patternIndex = starIndex + 1
+      matchIndex += 1
+      nameIndex = matchIndex
+      continue
+    }
+
+    return false
+  }
+
+  while (patternIndex < pattern.length && pattern[patternIndex] === '*') {
+    patternIndex += 1
+  }
+
+  return patternIndex === pattern.length
+}
+
+function joinDisplay(prefix: string, name: string): string {
+  return prefix.endsWith('/') ? `${prefix}${name}` : `${prefix}/${name}`
+}
+
+function matchesFind(
+  node: FsNode,
+  display: string,
+  name: string | null,
+  type: FindType | null,
+): boolean {
+  if (type === 'f' && node.kind !== 'file') {
+    return false
+  }
+  if (type === 'd' && node.kind !== 'directory') {
+    return false
+  }
+  if (name !== null && !globMatch(baseName(display), name)) {
+    return false
+  }
+  return true
+}
+
+function collectFind(
+  node: FsNode,
+  display: string,
+  name: string | null,
+  type: FindType | null,
+  lines: string[],
+): void {
+  if (matchesFind(node, display, name, type)) {
+    lines.push(display)
+  }
+  if (node.kind !== 'directory') {
+    return
+  }
+  for (const child of byName(node.children)) {
+    collectFind(child, joinDisplay(display, child.name), name, type, lines)
+  }
+}
+
+export function findLines(args: readonly string[], cwd = ''): string[] {
+  const request = parseFindArgs(args)
+  if (!request.ok) {
+    return [request.message]
+  }
+
+  const found = walk(request.path, cwd)
+  if (!found.ok) {
+    return [pathError('find', request.path, found.reason)]
+  }
+
+  const lines: string[] = []
+  collectFind(found.node, request.path, request.name, request.type, lines)
+  return lines
 }
 
 export function changeDirectory(
