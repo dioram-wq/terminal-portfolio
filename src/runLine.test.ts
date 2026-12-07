@@ -1657,6 +1657,286 @@ describe('grep', () => {
   })
 })
 
+describe('find', () => {
+  const findUsage = 'usage: find [path] [-name pattern] [-type f|d]'
+
+  function byName(names: readonly string[]): string[] {
+    return [...names].sort((left, right) =>
+      left < right ? -1 : left > right ? 1 : 0,
+    )
+  }
+
+  function under(prefix: string, names: readonly string[]): string[] {
+    return names.map((name) =>
+      prefix.endsWith('/') ? `${prefix}${name}` : `${prefix}/${name}`,
+    )
+  }
+
+  const projectNames = byName(projects.map((project) => project.name))
+  const projectFiles = projectNames.map((name) => `${name}.txt`)
+  const rootListing = [
+    '.',
+    './about.txt',
+    './projects',
+    ...under('./projects', projectFiles),
+    './resume.txt',
+  ]
+  const textFiles = rootListing.filter((path) => path.endsWith('.txt'))
+
+  it('lists every path under the current directory', () => {
+    expect(projectNames).toEqual([
+      'algo-visualizer',
+      'code-racer',
+      'pc-build-planner',
+      'terminal-portfolio',
+    ])
+    expect(runLine('find')[0]).toEqual({ kind: 'echo', line: 'find', cwd: '' })
+
+    const first = outputLines('find')
+    expect(first).toEqual(rootListing)
+    expect(outputLines('find')).toEqual(first)
+    expect(outputLines('find .')).toEqual(rootListing)
+    expect(first[0]).toBe('.')
+    expect(first).toContain('./about.txt')
+    expect(first).toContain('./projects')
+    expect(first).toContain('./projects/code-racer.txt')
+    expect(first.indexOf('./projects')).toBeLessThan(
+      first.indexOf('./projects/code-racer.txt'),
+    )
+    expect(first.indexOf('./projects/code-racer.txt')).toBeLessThan(
+      first.indexOf('./resume.txt'),
+    )
+    expect(outputLines('find ./')).toEqual(['./', ...rootListing.slice(1)])
+    expect(outputLines('find /')).toEqual([
+      '/',
+      '/about.txt',
+      '/projects',
+      ...under('/projects', projectFiles),
+      '/resume.txt',
+    ])
+    expect(outputLines('find ~')).toEqual([
+      '~',
+      '~/about.txt',
+      '~/projects',
+      ...under('~/projects', projectFiles),
+      '~/resume.txt',
+    ])
+    expect(first.join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('find', 'projects')).toBe('projects')
+    expect(themeAfter('find', 'amber')).toBe('amber')
+    expect(themeToStore('find', 'amber')).toBeNull()
+  })
+
+  it('resolves a path argument from the current directory', () => {
+    expect(outputLines('find projects')).toEqual([
+      'projects',
+      ...under('projects', projectFiles),
+    ])
+    expect(outputLines('find projects/')).toEqual([
+      'projects/',
+      ...under('projects/', projectFiles),
+    ])
+    expect(outputLines('find ./projects')).toEqual([
+      './projects',
+      ...under('./projects', projectFiles),
+    ])
+    expect(outputLines('find ~/projects')).toEqual([
+      '~/projects',
+      ...under('~/projects', projectFiles),
+    ])
+    expect(outputLines('find /projects')).toEqual([
+      '/projects',
+      ...under('/projects', projectFiles),
+    ])
+    expect(outputLines('find', 'projects')).toEqual([
+      '.',
+      ...under('.', projectFiles),
+    ])
+    expect(runLine('find', 'projects')[0]).toEqual({
+      kind: 'echo',
+      line: 'find',
+      cwd: 'projects',
+    })
+    expect(outputLines('find ..', 'projects')).toEqual([
+      '..',
+      '../about.txt',
+      '../projects',
+      ...under('../projects', projectFiles),
+      '../resume.txt',
+    ])
+    expect(outputLines('find ../projects', 'projects')).toEqual([
+      '../projects',
+      ...under('../projects', projectFiles),
+    ])
+    expect(outputLines('find ~/resume.txt', 'projects')).toEqual([
+      '~/resume.txt',
+    ])
+    expect(outputLines('find ./about.txt')).toEqual(['./about.txt'])
+    expect(outputLines('find about.txt')).toEqual(['about.txt'])
+    expect(outputLines('find projects/../resume.txt')).toEqual([
+      'projects/../resume.txt',
+    ])
+    expect(outputLines('find projects/code-racer.txt')).toEqual([
+      'projects/code-racer.txt',
+    ])
+    expect(outputLines('find projects/..')).toEqual([
+      'projects/..',
+      ...rootListing.slice(1).map((path) => `projects/..${path.slice(1)}`),
+    ])
+    expect(cwdAfter('find ../projects', 'projects')).toBe('projects')
+    expect(cwdAfter('find projects')).toBe('')
+  })
+
+  it('matches base names with * and ?', () => {
+    expect(outputLines('find -name *.txt')).toEqual(textFiles)
+    expect(outputLines('find -name *')).toEqual(rootListing)
+    expect(outputLines('find -name about.txt')).toEqual(['./about.txt'])
+    expect(outputLines('find -name About.txt')).toEqual([])
+    expect(outputLines('find -name *.TXT')).toEqual([])
+    expect(outputLines('find -name aboutXtxt')).toEqual([])
+    expect(outputLines('find -name about?txt')).toEqual(['./about.txt'])
+    expect(outputLines('find -name resume.tx?')).toEqual(['./resume.txt'])
+    expect(outputLines('find -name resume.tx??')).toEqual([])
+    expect(outputLines('find -name code-*.txt')).toEqual([
+      './projects/code-racer.txt',
+    ])
+    expect(outputLines('find -name *racer*')).toEqual([
+      './projects/code-racer.txt',
+    ])
+    expect(outputLines('find -name ????-racer.txt')).toEqual([
+      './projects/code-racer.txt',
+    ])
+    expect(outputLines('find -name a*')).toEqual([
+      './about.txt',
+      './projects/algo-visualizer.txt',
+    ])
+    expect(outputLines('find -name *portfolio*')).toEqual([
+      './projects/terminal-portfolio.txt',
+    ])
+    expect(outputLines('find -name projects/*')).toEqual([])
+    expect(outputLines('find -name .')).toEqual(['.'])
+    expect(outputLines('find ./ -name .')).toEqual(['./'])
+    expect(outputLines('find / -name /')).toEqual(['/'])
+    expect(outputLines('find ~ -name ~')).toEqual(['~'])
+    expect(outputLines('find projects/ -name projects')).toEqual(['projects/'])
+    expect(outputLines('find projects -name code-racer.txt')).toEqual([
+      'projects/code-racer.txt',
+    ])
+    expect(outputLines('find -name code-racer.txt projects')).toEqual([
+      'projects/code-racer.txt',
+    ])
+    expect(outputLines('find -name *.txt -- projects')).toEqual(
+      under('projects', projectFiles),
+    )
+    expect(outputLines('find -name nope')).toEqual([])
+    expect(runLine('find -name nope')).toEqual([
+      { kind: 'echo', line: 'find -name nope', cwd: '' },
+    ])
+    expect(outputLines('  find   -name   *.txt  ')).toEqual(textFiles)
+  })
+
+  it('selects files or directories with -type and combines filters', () => {
+    expect(outputLines('find -type f')).toEqual(textFiles)
+    expect(outputLines('find -type f')).not.toContain('.')
+    expect(outputLines('find -type f')).not.toContain('./projects')
+    expect(outputLines('find -type d')).toEqual(['.', './projects'])
+    expect(outputLines('find -type f -name *.txt')).toEqual(textFiles)
+    expect(outputLines('find -name *.txt -type f')).toEqual(textFiles)
+    expect(outputLines('find -type d -name projects')).toEqual(['./projects'])
+    expect(outputLines('find -name projects -type d')).toEqual(['./projects'])
+    expect(outputLines('find -name projects -type f')).toEqual([])
+    expect(outputLines('find -type d -name *.txt')).toEqual([])
+    expect(outputLines('find -name a* -type f')).toEqual([
+      './about.txt',
+      './projects/algo-visualizer.txt',
+    ])
+    expect(outputLines('find projects -type f')).toEqual(
+      under('projects', projectFiles),
+    )
+    expect(outputLines('find projects -type d')).toEqual(['projects'])
+    expect(outputLines('find -type f -name *.txt projects')).toEqual(
+      under('projects', projectFiles),
+    )
+    expect(outputLines('find projects -name *.txt -type d')).toEqual([])
+    expect(outputLines('find about.txt -type f')).toEqual(['about.txt'])
+    expect(outputLines('find about.txt -type d')).toEqual([])
+    expect(outputLines('find about.txt -type f -name about.txt')).toEqual([
+      'about.txt',
+    ])
+    expect(outputLines('find -type d -type f')).toEqual(textFiles)
+    expect(outputLines('find -type f -type d')).toEqual(['.', './projects'])
+    expect(outputLines('find -name a* -name resume.txt')).toEqual([
+      './resume.txt',
+    ])
+    expect(outputLines('find .. -type d', 'projects')).toEqual([
+      '..',
+      '../projects',
+    ])
+  })
+
+  it('reports a missing path and a bad or missing option', () => {
+    expect(outputLines('find nope')).toEqual([
+      'find: nope: No such file or directory',
+    ])
+    expect(outputLines('find projects/missing')).toEqual([
+      'find: projects/missing: No such file or directory',
+    ])
+    expect(outputLines('find about.txt/')).toEqual([
+      'find: about.txt/: Not a directory',
+    ])
+    expect(outputLines('find about.txt/extra')).toEqual([
+      'find: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('find ../missing', 'projects')).toEqual([
+      'find: ../missing: No such file or directory',
+    ])
+    expect(outputLines('find -- -name')).toEqual([
+      'find: -name: No such file or directory',
+    ])
+    expect(outputLines('find -name')).toEqual([findUsage])
+    expect(outputLines('find -type')).toEqual([findUsage])
+    expect(outputLines('find -name *.txt -type')).toEqual([findUsage])
+    expect(outputLines('find -type x')).toEqual([findUsage])
+    expect(outputLines('find -type F')).toEqual([findUsage])
+    expect(outputLines('find -type file')).toEqual([findUsage])
+    expect(outputLines('find -bogus')).toEqual([findUsage])
+    expect(outputLines('find -n about.txt')).toEqual([findUsage])
+    expect(outputLines('find nope -type x')).toEqual([findUsage])
+    expect(outputLines('find . projects')).toEqual(['find: too many arguments'])
+    expect(outputLines('find projects about.txt')).toEqual([
+      'find: too many arguments',
+    ])
+    expect(outputLines('find -- -type f')).toEqual(['find: too many arguments'])
+    expect(outputLines('FIND')).toEqual(['command not found: FIND'])
+    expect(cwdAfter('find nope', 'projects')).toBe('projects')
+    expect(cwdAfter('find -type x', 'projects')).toBe('projects')
+    expect(cwdAfter('find . projects')).toBe('')
+    expect(themeAfter('find -name', 'mono')).toBe('mono')
+    expect(themeToStore('find nope', 'amber')).toBeNull()
+    expect(outputLines('find nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists find in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'find')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('List paths under a directory')
+    expect(outputLines('help')).toContain(
+      `${'find'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man find')
+    expect(page).toEqual(manCommand(['find']))
+    expect(page).toContain('    find — List paths under a directory')
+    expect(page).toContain('    find [path] [-name pattern] [-type f|d]')
+    expect(page.join('\n')).toContain('usage error')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
 describe('man', () => {
   it('prints the manual page and keeps the directory and theme', () => {
     expect(runLine('man cd')[0]).toEqual({

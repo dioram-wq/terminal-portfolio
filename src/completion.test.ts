@@ -845,4 +845,94 @@ describe('path completion', () => {
       matches: ['grep'],
     })
   })
+
+  it('completes find and its path argument', () => {
+    const projectFiles = [...projects]
+      .map((project) => `${project.name}.txt`)
+      .sort()
+
+    expect(completeCommand('find')).toEqual({
+      line: 'find ',
+      matches: ['find'],
+    })
+
+    expect(completeCommand('fi')).toEqual({
+      line: 'find ',
+      matches: ['find'],
+    })
+
+    expect(completeCommand('f')).toEqual({
+      line: 'find ',
+      matches: ['find'],
+    })
+
+    expect(completeCommand('find ab')).toEqual({
+      line: 'find about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('find pro')).toEqual({
+      line: 'find projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('find -name *.txt pro')).toEqual({
+      line: 'find -name *.txt projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('find -type f ab')).toEqual({
+      line: 'find -type f about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('find ')).toEqual({
+      line: 'find ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('find projects/')).toEqual({
+      line: 'find projects/',
+      matches: projectFiles,
+    })
+
+    expect(completeCommand('find projects/c')).toEqual({
+      line: 'find projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('find c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'find code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('find ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'find ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('find ~/ab')).toEqual({
+      line: 'find ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('find zz')).toEqual({
+      line: 'find zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man fi')).toEqual({
+      line: 'man find ',
+      matches: ['find'],
+    })
+
+    expect(completeCommand('man find')).toEqual({
+      line: 'man find ',
+      matches: ['find'],
+    })
+  })
 })
