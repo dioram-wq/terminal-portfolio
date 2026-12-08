@@ -858,6 +858,308 @@ describe('tree', () => {
   })
 })
 
+describe('ls -l', () => {
+  function charCount(path: string, cwd = ''): number {
+    const text = outputLines(`cat ${path}`, cwd)
+    return text.reduce((sum, line) => sum + line.length + 1, 0)
+  }
+
+  function columnWidth(sizes: readonly number[]): number {
+    return sizes.reduce(
+      (width, size) => Math.max(width, String(size).length),
+      1,
+    )
+  }
+
+  function longLine(
+    marker: '-' | 'd',
+    size: number,
+    name: string,
+    width: number,
+  ): string {
+    return `${marker} ${String(size).padStart(width)} ${name}`
+  }
+
+  function directoryRows(
+    listed: readonly string[],
+  ): Array<{ marker: '-' | 'd'; size: number; name: string }> {
+    return listed.map((listedName) => {
+      const directory = listedName.endsWith('/')
+      const name = directory ? listedName.slice(0, -1) : listedName
+      if (directory) {
+        return {
+          marker: 'd' as const,
+          size: outputLines(`ls ${name}`).length,
+          name,
+        }
+      }
+      return { marker: '-' as const, size: charCount(name), name }
+    })
+  }
+
+  function formatRows(
+    rows: ReadonlyArray<{ marker: '-' | 'd'; size: number; name: string }>,
+    width: number,
+  ): string[] {
+    return rows.map((row) => longLine(row.marker, row.size, row.name, width))
+  }
+
+  it('prints a type marker, a size, and a name in aligned columns', () => {
+    expect(runLine('ls -l')[0]).toEqual({ kind: 'echo', line: 'ls -l', cwd: '' })
+
+    const listed = outputLines('ls')
+    const rows = directoryRows(listed)
+    const about = rows.find((row) => row.name === 'about.txt')
+    const projectsRow = rows.find((row) => row.name === 'projects')
+    const resume = rows.find((row) => row.name === 'resume.txt')
+    expect(about?.marker).toBe('-')
+    expect(projectsRow?.marker).toBe('d')
+    expect(resume?.marker).toBe('-')
+    expect(projectsRow?.size).toBe(outputLines('ls projects').length)
+    expect(projectsRow?.size).toBe(projects.length)
+    expect(about?.size).toBe(charCount('about.txt'))
+    expect(resume?.size).toBe(charCount('resume.txt'))
+    expect(about?.size).toBeGreaterThanOrEqual(10)
+    expect(projectsRow?.size).toBeLessThan(10)
+
+    const width = columnWidth(rows.map((row) => row.size))
+    const lines = formatRows(rows, width)
+    expect(outputLines('ls -l')).toEqual(lines)
+    expect(outputLines('ls -l .')).toEqual(lines)
+    expect(outputLines('ls -l /')).toEqual(lines)
+    expect(outputLines('ls -l ~')).toEqual(lines)
+    expect(outputLines('ls -l projects/..')).toEqual(lines)
+    expect(outputLines('ls -l --')).toEqual(lines)
+    expect(outputLines('ls -ll')).toEqual(lines)
+    expect(outputLines('ls -l -l')).toEqual(lines)
+
+    const aboutLine = lines.find((line) => line.endsWith(' about.txt'))
+    const projectsLine = lines.find((line) => line.endsWith(' projects'))
+    expect(aboutLine?.indexOf(' about.txt')).toBe(
+      projectsLine?.indexOf(' projects'),
+    )
+    expect(projectsLine?.startsWith('d ')).toBe(true)
+    expect(projectsLine?.endsWith('/')).toBe(false)
+    expect(aboutLine?.startsWith('- ')).toBe(true)
+
+    const aboutText = outputLines('cat about.txt')
+    expect(aboutText.length).toBeGreaterThan(0)
+    expect(about?.size).toBe(
+      aboutText.reduce((sum, line) => sum + line.length + 1, 0),
+    )
+    expect(outputLines('wc -c about.txt')[0]?.trim().split(/\s+/)[0]).toBe(
+      String(about?.size),
+    )
+    expect(lines.join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('ls -l', 'projects')).toBe('projects')
+    expect(themeAfter('ls -l', 'amber')).toBe('amber')
+    expect(themeToStore('ls -l', 'amber')).toBeNull()
+  })
+
+  it('lists a directory from the current directory and a file as the typed path', () => {
+    const projectNames = outputLines('ls projects')
+    const projectRows = projectNames.map((name) => ({
+      marker: '-' as const,
+      size: charCount(`projects/${name}`),
+      name,
+    }))
+    const projectWidth = columnWidth(projectRows.map((row) => row.size))
+    const projectLines = formatRows(projectRows, projectWidth)
+    expect(projectNames).toEqual(projects.map((project) => `${project.name}.txt`).sort())
+    expect(outputLines('ls -l projects')).toEqual(projectLines)
+    expect(outputLines('ls -l projects/')).toEqual(projectLines)
+    expect(outputLines('ls -l ./projects')).toEqual(projectLines)
+    expect(outputLines('ls -l ~/projects')).toEqual(projectLines)
+    expect(outputLines('ls -l /projects')).toEqual(projectLines)
+    expect(outputLines('ls projects -l')).toEqual(projectLines)
+    expect(outputLines('  ls   -l   projects  ')).toEqual(projectLines)
+    expect(outputLines('ls -l', 'projects')).toEqual(projectLines)
+    expect(outputLines('ls -l .', 'projects')).toEqual(projectLines)
+    expect(outputLines('ls -l ./', 'projects')).toEqual(projectLines)
+    expect(runLine('ls -l', 'projects')[0]).toEqual({
+      kind: 'echo',
+      line: 'ls -l',
+      cwd: 'projects',
+    })
+
+    const aboutSize = charCount('about.txt')
+    const resumeSize = charCount('resume.txt')
+    expect(outputLines('ls -l about.txt')).toEqual([
+      longLine('-', aboutSize, 'about.txt', String(aboutSize).length),
+    ])
+    expect(outputLines('ls -l ./about.txt')).toEqual([
+      longLine('-', aboutSize, './about.txt', String(aboutSize).length),
+    ])
+    expect(outputLines('ls -l /resume.txt')).toEqual([
+      longLine('-', resumeSize, '/resume.txt', String(resumeSize).length),
+    ])
+    expect(outputLines('ls -l ~/resume.txt')).toEqual([
+      longLine('-', resumeSize, '~/resume.txt', String(resumeSize).length),
+    ])
+    expect(outputLines('ls -l projects/../about.txt')).toEqual([
+      longLine(
+        '-',
+        aboutSize,
+        'projects/../about.txt',
+        String(aboutSize).length,
+      ),
+    ])
+    expect(outputLines('ls -l ../', 'projects')).toEqual(outputLines('ls -l'))
+    expect(outputLines('ls -l ../about.txt', 'projects')).toEqual([
+      longLine('-', aboutSize, '../about.txt', String(aboutSize).length),
+    ])
+    expect(outputLines('ls -l ~/about.txt', 'projects')).toEqual([
+      longLine('-', aboutSize, '~/about.txt', String(aboutSize).length),
+    ])
+    expect(outputLines('ls -l /about.txt', 'projects')).toEqual([
+      longLine('-', aboutSize, '/about.txt', String(aboutSize).length),
+    ])
+
+    const project = projects[0]
+    const projectFile = `${project?.name}.txt`
+    const projectSize = charCount(`projects/${projectFile}`)
+    expect(outputLines(`ls -l ${projectFile}`, 'projects')).toEqual([
+      longLine('-', projectSize, projectFile, String(projectSize).length),
+    ])
+    expect(outputLines(`ls -l projects/${projectFile}`)).toEqual([
+      longLine(
+        '-',
+        projectSize,
+        `projects/${projectFile}`,
+        String(projectSize).length,
+      ),
+    ])
+    expect(outputLines('ls -l about.txt', 'projects')).toEqual([
+      'ls: about.txt: No such file or directory',
+    ])
+    expect(cwdAfter('ls -l ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('ls -l projects')).toBe('')
+  })
+
+  it('aligns every entry when several paths are given', () => {
+    const rootRows = directoryRows(outputLines('ls'))
+    const projectNames = outputLines('ls projects')
+    const projectRows = projectNames.map((name) => ({
+      marker: '-' as const,
+      size: charCount(`projects/${name}`),
+      name,
+    }))
+    const aboutSize = charCount('about.txt')
+    const resumeSize = charCount('resume.txt')
+    const width = columnWidth([
+      ...rootRows.map((row) => row.size),
+      ...projectRows.map((row) => row.size),
+      aboutSize,
+    ])
+    const projectWidth = columnWidth([
+      ...projectRows.map((row) => row.size),
+      aboutSize,
+    ])
+    const fileWidth = columnWidth([aboutSize, resumeSize])
+
+    expect(outputLines('ls -l . projects')).toEqual([
+      '.:',
+      ...formatRows(rootRows, width),
+      '',
+      'projects:',
+      ...formatRows(projectRows, width),
+    ])
+    expect(outputLines('ls -l projects about.txt')).toEqual([
+      'projects:',
+      ...formatRows(projectRows, projectWidth),
+      '',
+      longLine('-', aboutSize, 'about.txt', projectWidth),
+    ])
+    expect(outputLines('ls -l about.txt resume.txt')).toEqual([
+      longLine('-', aboutSize, 'about.txt', fileWidth),
+      '',
+      longLine('-', resumeSize, 'resume.txt', fileWidth),
+    ])
+    expect(outputLines('ls -l projects about.txt nope')).toEqual([
+      'projects:',
+      ...formatRows(projectRows, projectWidth),
+      '',
+      longLine('-', aboutSize, 'about.txt', projectWidth),
+      '',
+      'ls: nope: No such file or directory',
+    ])
+
+    const mixed = outputLines('ls -l projects about.txt')
+    const projectLine = mixed.find((line) => line.endsWith(` ${projectNames[0]}`))
+    const aboutLine = mixed.find((line) => line.endsWith(' about.txt'))
+    expect(projectLine?.indexOf(` ${projectNames[0]}`)).toBe(
+      aboutLine?.indexOf(' about.txt'),
+    )
+  })
+
+  it('reports a missing path and an unknown flag', () => {
+    expect(outputLines('ls -l nope')).toEqual([
+      'ls: nope: No such file or directory',
+    ])
+    expect(outputLines('ls -l projects/missing')).toEqual([
+      'ls: projects/missing: No such file or directory',
+    ])
+    expect(outputLines('ls -l about.txt/')).toEqual([
+      'ls: about.txt/: Not a directory',
+    ])
+    expect(outputLines('ls -l about.txt/extra')).toEqual([
+      'ls: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('ls -l ../missing', 'projects')).toEqual([
+      'ls: ../missing: No such file or directory',
+    ])
+    expect(outputLines('ls -l nope about.txt')).toEqual([
+      'ls: nope: No such file or directory',
+      '',
+      longLine(
+        '-',
+        charCount('about.txt'),
+        'about.txt',
+        String(charCount('about.txt')).length,
+      ),
+    ])
+    expect(outputLines('ls -- about.txt')).toEqual(['about.txt'])
+    expect(outputLines('ls -l -- about.txt')).toEqual(outputLines('ls -l about.txt'))
+    expect(outputLines('ls -- -l')).toEqual(['ls: -l: No such file or directory'])
+    expect(outputLines('ls -l -- -l')).toEqual([
+      'ls: -l: No such file or directory',
+    ])
+    expect(outputLines('ls -x')).toEqual(["ls: invalid option -- 'x'"])
+    expect(outputLines('ls -lx')).toEqual(["ls: invalid option -- 'x'"])
+    expect(outputLines('ls -xl')).toEqual(["ls: invalid option -- 'x'"])
+    expect(outputLines('ls -al')).toEqual(["ls: invalid option -- 'a'"])
+    expect(outputLines('ls -L')).toEqual(["ls: invalid option -- 'L'"])
+    expect(outputLines('ls -l -x')).toEqual(["ls: invalid option -- 'x'"])
+    expect(outputLines('ls nope -x')).toEqual(["ls: invalid option -- 'x'"])
+    expect(outputLines('ls -lprojects')).toEqual(["ls: invalid option -- 'p'"])
+    expect(outputLines('LS -l')).toEqual(['command not found: LS'])
+    expect(cwdAfter('ls -l nope', 'projects')).toBe('projects')
+    expect(cwdAfter('ls -x', 'projects')).toBe('projects')
+    expect(themeAfter('ls -x', 'mono')).toBe('mono')
+    expect(themeToStore('ls -l nope', 'amber')).toBeNull()
+    expect(outputLines('ls -l nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('describes -l on the ls manual page', () => {
+    const page = outputLines('man ls')
+    expect(page).toEqual(manCommand(['ls']))
+    expect(page).toContain('    ls — List directory contents')
+    expect(page).toContain('    ls [-l] [path...]')
+    expect(page.join('\n')).toContain('type marker')
+    expect(page.join('\n')).toContain('character count')
+    expect(page.join('\n')).toContain('entry count')
+    expect(page.join('\n')).toContain('unknown flag')
+    expect(page.join('\n')).not.toContain('coming soon')
+
+    const command = COMMANDS.find((entry) => entry.name === 'ls')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+    expect(command?.description).toBe('List directory contents')
+    expect(outputLines('help')).toContain(
+      `${'ls'.padEnd(width)}  ${command?.description}`,
+    )
+  })
+})
+
 describe('wc', () => {
   function countText(lines: readonly string[]): {
     lines: number
