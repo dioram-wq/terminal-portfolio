@@ -2239,6 +2239,266 @@ describe('find', () => {
   })
 })
 
+describe('sort', () => {
+  function lexicographic(lines: readonly string[], reverse = false): string[] {
+    return [...lines].sort((left, right) => {
+      if (left === right) {
+        return 0
+      }
+      const less = left < right
+      return (reverse ? !less : less) ? -1 : 1
+    })
+  }
+
+  function distinct(lines: readonly string[]): string[] {
+    const unique: string[] = []
+    for (const line of lines) {
+      if (unique.at(-1) !== line) {
+        unique.push(line)
+      }
+    }
+    return unique
+  }
+
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  it('prints lines in lexicographic order', () => {
+    expect(runLine('sort about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'sort about.txt',
+      cwd: '',
+    })
+
+    const aboutText = outputLines('cat about.txt')
+    expect(aboutText).toEqual([about.name, about.introduction, about.focus])
+    expect(aboutText).not.toEqual(lexicographic(aboutText))
+    expect(outputLines('sort about.txt')).toEqual([
+      about.focus,
+      about.name,
+      about.introduction,
+    ])
+    expect(outputLines('sort about.txt')).toEqual(lexicographic(aboutText))
+
+    const resumeText = outputLines('cat resume.txt')
+    expect(resumeText).toContain('')
+    expect(resumeText.filter((line) => line === '')).toHaveLength(1)
+    expect(outputLines('sort resume.txt')).toEqual(lexicographic(resumeText))
+    expect(outputLines('sort resume.txt')[0]).toBe('')
+    expect(outputLines('sort resume.txt').filter((line) => line === '')).toEqual(
+      resumeText.filter((line) => line === ''),
+    )
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`sort ${path}`)).toEqual(lexicographic(text))
+    }
+
+    const projectText = outputLines('cat projects/code-racer.txt')
+    expect(projectText[0]?.startsWith('code-racer')).toBe(true)
+    expect(projectText[1]?.trimStart().startsWith('https://')).toBe(true)
+    expect(outputLines('sort projects/code-racer.txt')[0]?.trimStart()).toMatch(
+      /^https:\/\//,
+    )
+
+    expect(outputLines('sort   about.txt')[0]).toBe(about.focus)
+    expect(runLine('  sort   about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  sort   about.txt  ',
+      cwd: '',
+    })
+    expect(outputLines('sort about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('sort about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('sort about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('sort resume.txt', 'mono')).toBeNull()
+  })
+
+  it('reverses with -r and drops duplicate lines with -u', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+    const reversedAbout = [...lexicographic(aboutText)].reverse()
+
+    expect(outputLines('sort -r about.txt')).toEqual(lexicographic(aboutText, true))
+    expect(outputLines('sort -r about.txt')).toEqual(reversedAbout)
+    expect(outputLines('sort -r about.txt').at(-1)).toBe(about.focus)
+    expect(outputLines('sort about.txt -r')).toEqual(
+      outputLines('sort -r about.txt'),
+    )
+    expect(outputLines('sort -r -r about.txt')).toEqual(
+      outputLines('sort -r about.txt'),
+    )
+    expect(outputLines('sort -r resume.txt').at(-1)).toBe('')
+
+    expect(outputLines('sort -u about.txt')).toEqual(lexicographic(aboutText))
+    expect(outputLines('sort -u resume.txt')).toEqual(
+      distinct(lexicographic(resumeText)),
+    )
+    expect(outputLines('sort resume.txt resume.txt')).toEqual(
+      lexicographic([...resumeText, ...resumeText]),
+    )
+    expect(
+      outputLines('sort resume.txt resume.txt').filter((line) => line === ''),
+    ).toHaveLength(2)
+    expect(outputLines('sort -u resume.txt resume.txt')).toEqual(
+      distinct(lexicographic([...resumeText, ...resumeText])),
+    )
+    expect(
+      outputLines('sort -u resume.txt resume.txt').filter((line) => line === ''),
+    ).toHaveLength(1)
+    expect(outputLines('sort -u resume.txt resume.txt')).toHaveLength(
+      resumeText.length,
+    )
+    expect(outputLines('sort -ru resume.txt resume.txt')).toEqual(
+      distinct(lexicographic([...resumeText, ...resumeText], true)),
+    )
+    expect(outputLines('sort -ur resume.txt')).toEqual(
+      outputLines('sort -ru resume.txt'),
+    )
+    expect(outputLines('sort -u -r resume.txt')).toEqual(
+      outputLines('sort -ru resume.txt'),
+    )
+    expect(outputLines('sort -r -- resume.txt')).toEqual(
+      outputLines('sort -r resume.txt'),
+    )
+    expect(outputLines('  sort   -u   resume.txt   resume.txt  ')).toEqual(
+      outputLines('sort -u resume.txt resume.txt'),
+    )
+  })
+
+  it('combines several files into one sorted list', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+    const combined = lexicographic([...aboutText, ...resumeText])
+    const separate = [...lexicographic(aboutText), ...lexicographic(resumeText)]
+
+    expect(separate).not.toEqual(combined)
+    expect(outputLines('sort about.txt resume.txt')).toEqual(combined)
+    expect(outputLines('sort resume.txt about.txt')).toEqual(combined)
+    expect(outputLines('sort -r about.txt resume.txt')).toEqual(
+      lexicographic([...aboutText, ...resumeText], true),
+    )
+    expect(outputLines('sort foo about.txt')).toEqual([
+      'sort: foo: No such file or directory',
+      ...lexicographic(aboutText),
+    ])
+    expect(outputLines('sort missing-a missing-b')).toEqual([
+      'sort: missing-a: No such file or directory',
+      'sort: missing-b: No such file or directory',
+    ])
+    expect(outputLines('sort projects about.txt')).toEqual([
+      'sort: projects: Is a directory',
+      ...lexicographic(aboutText),
+    ])
+  })
+
+  it('resolves paths from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    const project = projects[0]
+    const projectPath = `${project?.name}.txt`
+    const projectText = outputLines(`cat projects/${projectPath}`)
+
+    expect(outputLines('sort -r ../about.txt', 'projects')).toEqual(
+      lexicographic(aboutText, true),
+    )
+    expect(outputLines('sort ~/about.txt', 'projects')).toEqual(
+      lexicographic(aboutText),
+    )
+    expect(outputLines('sort /about.txt', 'projects')).toEqual(
+      lexicographic(aboutText),
+    )
+    expect(outputLines('sort ./about.txt')).toEqual(lexicographic(aboutText))
+    expect(outputLines(`sort ${projectPath}`, 'projects')).toEqual(
+      lexicographic(projectText),
+    )
+    expect(outputLines('sort about.txt', 'projects')).toEqual([
+      'sort: about.txt: No such file or directory',
+    ])
+    expect(outputLines('sort projects/../about.txt')).toEqual(
+      lexicographic(aboutText),
+    )
+    expect(outputLines('sort -u ~/resume.txt')).toEqual(
+      distinct(lexicographic(outputLines('cat resume.txt'))),
+    )
+    expect(cwdAfter('sort ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('sort -r resume.txt', 'projects')).toBe('projects')
+  })
+
+  it('reports a missing path, a directory, and a bad option', () => {
+    expect(outputLines('sort')).toEqual(['sort: missing operand'])
+    expect(outputLines('sort -r')).toEqual(['sort: missing operand'])
+    expect(outputLines('sort -u')).toEqual(['sort: missing operand'])
+    expect(outputLines('sort -ru')).toEqual(['sort: missing operand'])
+    expect(outputLines('sort --')).toEqual(['sort: missing operand'])
+    expect(outputLines('sort -n about.txt')).toEqual([
+      "sort: invalid option -- 'n'",
+    ])
+    expect(outputLines('sort -x about.txt')).toEqual([
+      "sort: invalid option -- 'x'",
+    ])
+    expect(outputLines('sort -rx about.txt')).toEqual([
+      "sort: invalid option -- 'x'",
+    ])
+    expect(outputLines('sort about.txt -n')).toEqual([
+      "sort: invalid option -- 'n'",
+    ])
+    expect(outputLines('sort nope')).toEqual([
+      'sort: nope: No such file or directory',
+    ])
+    expect(outputLines('sort -- -r')).toEqual([
+      'sort: -r: No such file or directory',
+    ])
+    expect(outputLines('sort -- about.txt')).toEqual(
+      lexicographic(outputLines('cat about.txt')),
+    )
+    expect(outputLines('sort projects')).toEqual([
+      'sort: projects: Is a directory',
+    ])
+    expect(outputLines('sort projects/')).toEqual([
+      'sort: projects/: Is a directory',
+    ])
+    expect(outputLines('sort about.txt/')).toEqual([
+      'sort: about.txt/: Not a directory',
+    ])
+    expect(outputLines('sort about.txt/extra')).toEqual([
+      'sort: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('sort nope nope')).toEqual([
+      'sort: nope: No such file or directory',
+      'sort: nope: No such file or directory',
+    ])
+    expect(outputLines('SORT')).toEqual(['command not found: SORT'])
+    expect(cwdAfter('sort nope', 'projects')).toBe('projects')
+    expect(cwdAfter('sort projects')).toBe('')
+    expect(cwdAfter('sort -n about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('sort -x about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('sort about.txt', 'amber')).toBeNull()
+    expect(outputLines('sort nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists sort in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'sort')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Sort lines of a file')
+    expect(outputLines('help')).toContain(
+      `${'sort'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man sort')
+    expect(page).toEqual(manCommand(['sort']))
+    expect(page).toContain('    sort — Sort lines of a file')
+    expect(page).toContain('    sort [-ru] file...')
+    expect(page.join('\n')).toContain('lexicographic')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
 describe('man', () => {
   it('prints the manual page and keeps the directory and theme', () => {
     expect(runLine('man cd')[0]).toEqual({

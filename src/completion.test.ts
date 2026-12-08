@@ -846,6 +846,87 @@ describe('path completion', () => {
     })
   })
 
+  it('completes sort and its path argument', () => {
+    expect(completeCommand('sort')).toEqual({
+      line: 'sort ',
+      matches: ['sort'],
+    })
+
+    expect(completeCommand('so')).toEqual({
+      line: 'sort ',
+      matches: ['sort'],
+    })
+
+    expect(completeCommand('s')).toEqual({
+      line: 'sort ',
+      matches: ['sort'],
+    })
+
+    expect(completeCommand('sort ab')).toEqual({
+      line: 'sort about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('sort -r ab')).toEqual({
+      line: 'sort -r about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('sort -u pro')).toEqual({
+      line: 'sort -u projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('sort -ru ')).toEqual({
+      line: 'sort -ru ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('sort projects/c')).toEqual({
+      line: 'sort projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('sort c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'sort code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('sort ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'sort ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('sort ~/ab')).toEqual({
+      line: 'sort ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('sort zz')).toEqual({
+      line: 'sort zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man so')).toEqual({
+      line: 'man sort ',
+      matches: ['sort'],
+    })
+
+    expect(completeCommand('man sort')).toEqual({
+      line: 'man sort ',
+      matches: ['sort'],
+    })
+
+    expect(completeCommand('man s')).toEqual({
+      line: 'man sort ',
+      matches: ['sort'],
+    })
+  })
+
   it('completes find and its path argument', () => {
     const projectFiles = [...projects]
       .map((project) => `${project.name}.txt`)
