@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'find',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'find',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -801,6 +801,103 @@ export function grepLines(args: readonly string[], cwd = ''): string[] {
   }
 
   return lines
+}
+
+// sort concatenates the stored lines cat would print, then orders them by
+// JavaScript's UTF-16 code-unit comparison. For this ASCII text that is byte
+// order. -r reverses the comparison. -u drops a line equal to the one before
+// it after sorting. A bad path prints an error and contributes no lines.
+function parseSortArgs(
+  args: readonly string[],
+):
+  | { ok: true; reverse: boolean; unique: boolean; paths: string[] }
+  | { ok: false; message: string } {
+  let reverse = false
+  let unique = false
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (const arg of args) {
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      for (const flag of arg.slice(1)) {
+        if (flag === 'r') {
+          reverse = true
+        } else if (flag === 'u') {
+          unique = true
+        } else {
+          return { ok: false, message: `sort: invalid option -- '${flag}'` }
+        }
+      }
+      continue
+    }
+
+    paths.push(arg)
+  }
+
+  if (paths.length === 0) {
+    return { ok: false, message: 'sort: missing operand' }
+  }
+
+  return { ok: true, reverse, unique, paths }
+}
+
+function compareSortedLines(
+  left: string,
+  right: string,
+  reverse: boolean,
+): number {
+  if (left === right) {
+    return 0
+  }
+  const less = left < right
+  if (reverse) {
+    return less ? 1 : -1
+  }
+  return less ? -1 : 1
+}
+
+function uniqueSorted(lines: readonly string[]): string[] {
+  const unique: string[] = []
+  for (const line of lines) {
+    if (unique.at(-1) === line) {
+      continue
+    }
+    unique.push(line)
+  }
+  return unique
+}
+
+export function sortLines(args: readonly string[], cwd = ''): string[] {
+  const request = parseSortArgs(args)
+  if (!request.ok) {
+    return [request.message]
+  }
+
+  const errors: string[] = []
+  const body: string[] = []
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      errors.push(pathError('sort', target, found.reason))
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      errors.push(pathError('sort', target, 'directory'))
+      continue
+    }
+    body.push(...found.node.lines)
+  }
+
+  const ordered = [...body].sort((left, right) =>
+    compareSortedLines(left, right, request.reverse),
+  )
+  return [...errors, ...(request.unique ? uniqueSorted(ordered) : ordered)]
 }
 
 function countNodes(directory: FsDirectory): {

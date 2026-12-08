@@ -11,6 +11,7 @@ import {
   pwdLines,
   resumeText,
   grepLines,
+  sortLines,
   tailLines,
   treeLines,
   wcLines,
@@ -158,6 +159,16 @@ function effectFor(
           effect: {
             kind: 'append',
             entries: [echo, ...output(grepLines(parsed.args, cwd))],
+          },
+          cwd,
+          theme,
+        }
+      }
+      if (parsed.name === 'sort') {
+        return {
+          effect: {
+            kind: 'append',
+            entries: [echo, ...output(sortLines(parsed.args, cwd))],
           },
           cwd,
           theme,

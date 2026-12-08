@@ -84,6 +84,13 @@ const PAGES = {
       '-n prefixes the line number. More than one file prefixes the path. A missing pattern prints a usage error. A missing path or a directory prints a shell error.',
     ],
   },
+  sort: {
+    synopsis: 'sort [-ru] file...',
+    description: [
+      'Print the lines of each file in lexicographic order. Several files are combined into one list.',
+      '-r reverses the order, and -u prints each distinct line once. A missing path or a directory prints a shell error.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [
