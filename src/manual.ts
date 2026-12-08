@@ -43,10 +43,10 @@ const PAGES = {
     description: ['Print education and a short skills list.'],
   },
   ls: {
-    synopsis: 'ls [path...]',
+    synopsis: 'ls [-l] [path...]',
     description: [
-      'List directory contents in the read-only virtual filesystem.',
-      'Paths are resolved relative to the current directory.',
+      'List directory contents. -l prints one entry per line: a type marker (d or -), the size, and the name.',
+      'A file size is the character count wc -c prints. A directory size is its entry count. Paths resolve from the current directory. A missing path or an unknown flag prints a shell error.',
     ],
   },
   cat: {

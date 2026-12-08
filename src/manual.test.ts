@@ -30,7 +30,7 @@ describe('manCommand', () => {
 
     expect(manCommand(['echo'])).toContain('    echo [text...]')
     expect(manCommand(['cat'])).toContain('    cat file...')
-    expect(manCommand(['ls'])).toContain('    ls [path...]')
+    expect(manCommand(['ls'])).toContain('    ls [-l] [path...]')
     expect(manCommand(['man'])).toContain(
       '    man — Show the manual for a command',
     )

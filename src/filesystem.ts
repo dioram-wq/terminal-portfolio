@@ -224,30 +224,138 @@ function listNames(directory: FsDirectory): string[] {
   )
 }
 
+type LsRow = {
+  marker: '-' | 'd'
+  size: number
+  name: string
+}
+
+// -l prints a type marker, a size, and a name. Every entry from one command
+// shares one size column. A file's size is the character count wc -c prints.
+// A directory's size is the number of entries it holds, and its name has no
+// trailing slash. A file argument keeps the path as typed.
+function entrySize(node: FsNode): number {
+  if (node.kind === 'directory') {
+    return node.children.length
+  }
+  return countFile(node.lines).chars
+}
+
+function formatLongRow(row: LsRow, width: number): string {
+  return `${row.marker} ${String(row.size).padStart(width)} ${row.name}`
+}
+
+function parseLsArgs(
+  args: readonly string[],
+):
+  | { ok: true; long: boolean; paths: string[] }
+  | { ok: false; message: string } {
+  let long = false
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (const arg of args) {
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      for (const flag of arg.slice(1)) {
+        if (flag === 'l') {
+          long = true
+        } else {
+          return { ok: false, message: `ls: invalid option -- '${flag}'` }
+        }
+      }
+      continue
+    }
+
+    paths.push(arg)
+  }
+
+  return { ok: true, long, paths }
+}
+
+function longRow(node: FsNode, name: string): LsRow {
+  return {
+    marker: node.kind === 'directory' ? 'd' : '-',
+    size: entrySize(node),
+    name,
+  }
+}
+
 export function lsLines(args: readonly string[], cwd = ''): string[] {
-  const targets = args.length === 0 ? ['.'] : args
-  const blocks: string[][] = []
+  const request = parseLsArgs(args)
+  if (!request.ok) {
+    return [request.message]
+  }
+
+  const targets = request.paths.length === 0 ? ['.'] : request.paths
+  const blocks: Array<
+    | { kind: 'text'; lines: string[] }
+    | { kind: 'rows'; header: string | null; rows: LsRow[] }
+  > = []
+  const rows: LsRow[] = []
 
   for (const target of targets) {
     const found = lookup(target, cwd)
     if (!found.ok) {
-      blocks.push([pathError('ls', target, found.reason)])
+      blocks.push({
+        kind: 'text',
+        lines: [pathError('ls', target, found.reason)],
+      })
       continue
     }
+
+    if (!request.long) {
+      if (found.node.kind === 'file') {
+        blocks.push({ kind: 'text', lines: [target] })
+        continue
+      }
+      const names = listNames(found.node)
+      blocks.push({
+        kind: 'text',
+        lines: targets.length > 1 ? [`${target}:`, ...names] : names,
+      })
+      continue
+    }
+
     if (found.node.kind === 'file') {
-      blocks.push([target])
+      const row = longRow(found.node, target)
+      rows.push(row)
+      blocks.push({ kind: 'rows', header: null, rows: [row] })
       continue
     }
-    const names = listNames(found.node)
-    blocks.push(targets.length > 1 ? [`${target}:`, ...names] : names)
+
+    const listing = found.node.children.map((entry) =>
+      longRow(entry, entry.name),
+    )
+    rows.push(...listing)
+    blocks.push({
+      kind: 'rows',
+      header: targets.length > 1 ? `${target}:` : null,
+      rows: listing,
+    })
   }
 
+  const width = rows.reduce(
+    (widest, row) => Math.max(widest, String(row.size).length),
+    1,
+  )
   const lines: string[] = []
   for (const block of blocks) {
     if (lines.length > 0) {
       lines.push('')
     }
-    lines.push(...block)
+    if (block.kind === 'text') {
+      lines.push(...block.lines)
+      continue
+    }
+    if (block.header) {
+      lines.push(block.header)
+    }
+    lines.push(...block.rows.map((row) => formatLongRow(row, width)))
   }
   return lines
 }
