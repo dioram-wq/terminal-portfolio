@@ -91,6 +91,13 @@ const PAGES = {
       '-r reverses the order, and -u prints each distinct line once. A missing path or a directory prints a shell error.',
     ],
   },
+  uniq: {
+    synopsis: 'uniq [-c] file',
+    description: [
+      'Print the lines of a file, collapsing each run of adjacent identical lines into one. A repeated line that is not adjacent stays.',
+      '-c prefixes each line with its run count, right-aligned in seven columns and followed by a space. A missing path, a directory, or an unknown flag prints a shell error.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [

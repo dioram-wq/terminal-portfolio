@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'find',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'find',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -898,6 +898,99 @@ export function sortLines(args: readonly string[], cwd = ''): string[] {
     compareSortedLines(left, right, request.reverse),
   )
   return [...errors, ...(request.unique ? uniqueSorted(ordered) : ordered)]
+}
+
+// uniq prints the stored lines cat would print, collapsing each run of
+// adjacent identical lines into one. A line that matches only a non-adjacent
+// line stays. -c prefixes the run count, right-aligned in seven columns, then
+// a space, the same layout as Unix uniq -c (printf "%7d %s"). A longer count
+// widens that field. A bad path prints an error and prints no lines.
+const uniqCountWidth = 7
+
+export function collapseAdjacentLines(
+  lines: readonly string[],
+  counts = false,
+): string[] {
+  const collapsed: string[] = []
+  let current: string | undefined
+  let run = 0
+
+  const emit = (): void => {
+    if (current === undefined) {
+      return
+    }
+    if (counts) {
+      collapsed.push(`${String(run).padStart(uniqCountWidth)} ${current}`)
+      return
+    }
+    collapsed.push(current)
+  }
+
+  for (const line of lines) {
+    if (current === line) {
+      run += 1
+      continue
+    }
+    emit()
+    current = line
+    run = 1
+  }
+  emit()
+  return collapsed
+}
+
+function parseUniqArgs(
+  args: readonly string[],
+): { ok: true; counts: boolean; path: string } | { ok: false; message: string } {
+  let counts = false
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (const arg of args) {
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      for (const flag of arg.slice(1)) {
+        if (flag === 'c') {
+          counts = true
+        } else {
+          return { ok: false, message: `uniq: invalid option -- '${flag}'` }
+        }
+      }
+      continue
+    }
+
+    paths.push(arg)
+  }
+
+  if (paths.length === 0) {
+    return { ok: false, message: 'uniq: missing operand' }
+  }
+  if (paths.length > 1) {
+    return { ok: false, message: 'uniq: too many arguments' }
+  }
+
+  return { ok: true, counts, path: paths[0] ?? '' }
+}
+
+export function uniqLines(args: readonly string[], cwd = ''): string[] {
+  const request = parseUniqArgs(args)
+  if (!request.ok) {
+    return [request.message]
+  }
+
+  const found = lookup(request.path, cwd)
+  if (!found.ok) {
+    return [pathError('uniq', request.path, found.reason)]
+  }
+  if (found.node.kind === 'directory') {
+    return [pathError('uniq', request.path, 'directory')]
+  }
+
+  return collapseAdjacentLines(found.node.lines, request.counts)
 }
 
 function countNodes(directory: FsDirectory): {

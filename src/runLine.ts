@@ -12,6 +12,7 @@ import {
   resumeText,
   grepLines,
   sortLines,
+  uniqLines,
   tailLines,
   treeLines,
   wcLines,
@@ -169,6 +170,16 @@ function effectFor(
           effect: {
             kind: 'append',
             entries: [echo, ...output(sortLines(parsed.args, cwd))],
+          },
+          cwd,
+          theme,
+        }
+      }
+      if (parsed.name === 'uniq') {
+        return {
+          effect: {
+            kind: 'append',
+            entries: [echo, ...output(uniqLines(parsed.args, cwd))],
           },
           cwd,
           theme,

@@ -11,6 +11,7 @@ export const COMMANDS = [
   { name: 'wc', description: 'Count lines, words, and characters' },
   { name: 'grep', description: 'Print lines that match a pattern' },
   { name: 'sort', description: 'Sort lines of a file' },
+  { name: 'uniq', description: 'Collapse adjacent duplicate lines' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },
