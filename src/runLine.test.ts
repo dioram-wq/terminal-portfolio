@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
+import { collapseAdjacentLines } from './filesystem.ts'
 import { neofetchCard } from './neofetch.ts'
 import {
   applyLine,
@@ -2495,6 +2496,240 @@ describe('sort', () => {
     expect(page).toContain('    sort — Sort lines of a file')
     expect(page).toContain('    sort [-ru] file...')
     expect(page.join('\n')).toContain('lexicographic')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('uniq', () => {
+  function repeated(line: string, count: number): string[] {
+    return Array.from({ length: count }, () => line)
+  }
+
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  it('collapses adjacent runs and keeps non-adjacent duplicates', () => {
+    expect(collapseAdjacentLines([])).toEqual([])
+    expect(collapseAdjacentLines(['only'])).toEqual(['only'])
+    expect(collapseAdjacentLines(['a', 'a', 'b', 'b', 'b', 'a'])).toEqual([
+      'a',
+      'b',
+      'a',
+    ])
+    expect(collapseAdjacentLines(['a', 'b', 'a'])).toEqual(['a', 'b', 'a'])
+    expect(collapseAdjacentLines(['', '', 'x', ''])).toEqual(['', 'x', ''])
+    expect(collapseAdjacentLines(['  indented', '  indented', 'other'])).toEqual([
+      '  indented',
+      'other',
+    ])
+
+    expect(runLine('uniq about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'uniq about.txt',
+      cwd: '',
+    })
+
+    const aboutText = outputLines('cat about.txt')
+    expect(aboutText).toEqual([about.name, about.introduction, about.focus])
+    expect(aboutText).toEqual(collapseAdjacentLines(aboutText))
+    expect(outputLines('uniq about.txt')).toEqual(aboutText)
+    expect(outputLines('uniq about.txt')).toEqual(collapseAdjacentLines(aboutText))
+
+    const resumeText = outputLines('cat resume.txt')
+    expect(resumeText).toContain('')
+    expect(resumeText.filter((line) => line === '')).toHaveLength(1)
+    expect(outputLines('uniq resume.txt')).toEqual(resumeText)
+    expect(outputLines('uniq resume.txt').filter((line) => line === '')).toEqual([
+      '',
+    ])
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`uniq ${path}`)).toEqual(collapseAdjacentLines(text))
+      expect(outputLines(`uniq ${path}`)).toEqual(text)
+    }
+
+    expect(outputLines('uniq   about.txt')[0]).toBe(about.name)
+    expect(runLine('  uniq   about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  uniq   about.txt  ',
+      cwd: '',
+    })
+    expect(outputLines('uniq about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('uniq about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('uniq about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('uniq resume.txt', 'mono')).toBeNull()
+  })
+
+  it('prefixes each run with a count in a seven-column field', () => {
+    expect(collapseAdjacentLines(['a', 'a', 'b', 'a'], true)).toEqual([
+      '      2 a',
+      '      1 b',
+      '      1 a',
+    ])
+    expect(collapseAdjacentLines(['', ''], true)).toEqual(['      2 '])
+    expect(collapseAdjacentLines(['  indented'], true)).toEqual([
+      '      1   indented',
+    ])
+    expect(collapseAdjacentLines(repeated('n', 10), true)).toEqual(['     10 n'])
+    expect(collapseAdjacentLines(repeated('n', 100), true)).toEqual(['    100 n'])
+    expect(collapseAdjacentLines(repeated('n', 10_000_000), true)).toEqual([
+      '10000000 n',
+    ])
+    expect(collapseAdjacentLines(['a', 'a', 'b'], false)).toEqual(['a', 'b'])
+
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('uniq -c about.txt')).toEqual([
+      `      1 ${about.name}`,
+      `      1 ${about.introduction}`,
+      `      1 ${about.focus}`,
+    ])
+    expect(outputLines('uniq -c about.txt')).toEqual(
+      collapseAdjacentLines(aboutText, true),
+    )
+    expect(outputLines('uniq about.txt -c')).toEqual(
+      outputLines('uniq -c about.txt'),
+    )
+    expect(outputLines('uniq -c -c about.txt')).toEqual(
+      outputLines('uniq -c about.txt'),
+    )
+    expect(outputLines('uniq -cc about.txt')).toEqual(
+      outputLines('uniq -c about.txt'),
+    )
+    expect(outputLines('uniq -c -- about.txt')).toEqual(
+      outputLines('uniq -c about.txt'),
+    )
+
+    const resumeText = outputLines('cat resume.txt')
+    expect(outputLines('uniq -c resume.txt')).toEqual(
+      collapseAdjacentLines(resumeText, true),
+    )
+    expect(outputLines('uniq -c resume.txt')).toContain('      1 ')
+    expect(
+      outputLines('uniq -c resume.txt').filter((line) => line === '      1 '),
+    ).toHaveLength(1)
+    expect(outputLines('uniq -c resume.txt')[1]?.endsWith(resumeText[1] ?? '')).toBe(
+      true,
+    )
+    expect(outputLines('  uniq   -c   resume.txt  ')).toEqual(
+      outputLines('uniq -c resume.txt'),
+    )
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`uniq -c ${path}`)).toEqual(
+        collapseAdjacentLines(text, true),
+      )
+    }
+  })
+
+  it('resolves paths from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    const project = projects[0]
+    const projectPath = `${project?.name}.txt`
+    const projectText = outputLines(`cat projects/${projectPath}`)
+
+    expect(outputLines('uniq ../about.txt', 'projects')).toEqual(aboutText)
+    expect(outputLines('uniq -c ../about.txt', 'projects')).toEqual(
+      collapseAdjacentLines(aboutText, true),
+    )
+    expect(outputLines('uniq ~/about.txt', 'projects')).toEqual(aboutText)
+    expect(outputLines('uniq /about.txt', 'projects')).toEqual(aboutText)
+    expect(outputLines('uniq ./about.txt')).toEqual(aboutText)
+    expect(outputLines(`uniq ${projectPath}`, 'projects')).toEqual(projectText)
+    expect(outputLines(`uniq -c ${projectPath}`, 'projects')).toEqual(
+      collapseAdjacentLines(projectText, true),
+    )
+    expect(outputLines('uniq about.txt', 'projects')).toEqual([
+      'uniq: about.txt: No such file or directory',
+    ])
+    expect(outputLines('uniq projects/../about.txt')).toEqual(aboutText)
+    expect(outputLines('uniq -c ~/resume.txt')).toEqual(
+      collapseAdjacentLines(outputLines('cat resume.txt'), true),
+    )
+    expect(cwdAfter('uniq ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('uniq -c resume.txt', 'projects')).toBe('projects')
+  })
+
+  it('reports a missing path, a directory, and a bad option', () => {
+    expect(outputLines('uniq')).toEqual(['uniq: missing operand'])
+    expect(outputLines('uniq -c')).toEqual(['uniq: missing operand'])
+    expect(outputLines('uniq --')).toEqual(['uniq: missing operand'])
+    expect(outputLines('uniq about.txt resume.txt')).toEqual([
+      'uniq: too many arguments',
+    ])
+    expect(outputLines('uniq -c about.txt resume.txt')).toEqual([
+      'uniq: too many arguments',
+    ])
+    expect(outputLines('uniq -n about.txt')).toEqual([
+      "uniq: invalid option -- 'n'",
+    ])
+    expect(outputLines('uniq -x about.txt')).toEqual([
+      "uniq: invalid option -- 'x'",
+    ])
+    expect(outputLines('uniq -cx about.txt')).toEqual([
+      "uniq: invalid option -- 'x'",
+    ])
+    expect(outputLines('uniq -xc about.txt')).toEqual([
+      "uniq: invalid option -- 'x'",
+    ])
+    expect(outputLines('uniq about.txt -n')).toEqual([
+      "uniq: invalid option -- 'n'",
+    ])
+    expect(outputLines('uniq nope')).toEqual([
+      'uniq: nope: No such file or directory',
+    ])
+    expect(outputLines('uniq -- -c')).toEqual([
+      'uniq: -c: No such file or directory',
+    ])
+    expect(outputLines('uniq -- about.txt')).toEqual(
+      outputLines('cat about.txt'),
+    )
+    expect(outputLines('uniq projects')).toEqual([
+      'uniq: projects: Is a directory',
+    ])
+    expect(outputLines('uniq projects/')).toEqual([
+      'uniq: projects/: Is a directory',
+    ])
+    expect(outputLines('uniq -c projects')).toEqual([
+      'uniq: projects: Is a directory',
+    ])
+    expect(outputLines('uniq about.txt/')).toEqual([
+      'uniq: about.txt/: Not a directory',
+    ])
+    expect(outputLines('uniq about.txt/extra')).toEqual([
+      'uniq: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('UNIQ')).toEqual(['command not found: UNIQ'])
+    expect(cwdAfter('uniq nope', 'projects')).toBe('projects')
+    expect(cwdAfter('uniq projects')).toBe('')
+    expect(cwdAfter('uniq -n about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('uniq -x about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('uniq about.txt', 'amber')).toBeNull()
+    expect(outputLines('uniq nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists uniq in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'uniq')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Collapse adjacent duplicate lines')
+    expect(outputLines('help')).toContain(
+      `${'uniq'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man uniq')
+    expect(page).toEqual(manCommand(['uniq']))
+    expect(page).toContain('    uniq — Collapse adjacent duplicate lines')
+    expect(page).toContain('    uniq [-c] file')
+    expect(page.join('\n')).toContain('seven columns')
+    expect(page.join('\n')).toContain('adjacent')
     expect(page.join('\n')).not.toContain('coming soon')
   })
 })
