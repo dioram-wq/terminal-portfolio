@@ -1034,6 +1034,25 @@ describe('Terminal', () => {
     ])
   })
 
+  it('stores a pipeline as one history entry and re-runs the full line', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'ls | wc -l')
+    expect(commandTexts()).toEqual(['ls | wc -l'])
+    expect(outputTexts()).toEqual(['3'])
+
+    runCommand(input, '!!')
+    expect(commandTexts()).toEqual(['ls | wc -l', '!!'])
+    expect(outputTexts()).toEqual(['3', 'ls | wc -l', '3'])
+
+    runCommand(input, 'history')
+    expect(numberedHistory()).toEqual([
+      '    1  ls | wc -l',
+      '    2  ls | wc -l',
+    ])
+  })
+
   it('leaves the draft alone when Ctrl+C or Ctrl+L arrives during composition', () => {
     render(<Terminal />)
     const input = screen.getByRole('textbox', { name: 'Command' })

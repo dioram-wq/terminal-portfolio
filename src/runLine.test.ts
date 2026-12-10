@@ -3,6 +3,7 @@ import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
 import { collapseAdjacentLines } from './filesystem.ts'
+import { pipelineSyntaxError } from './pipeline.ts'
 import { neofetchCard } from './neofetch.ts'
 import {
   applyLine,
@@ -2790,6 +2791,197 @@ describe('man', () => {
       expect(lines).toEqual(manCommand([entry.name]))
       expect(lines).toContain(`    ${entry.name} — ${entry.description}`)
       expect(lines.join('\n')).not.toContain('coming soon')
+    }
+  })
+})
+
+describe('pipelines', () => {
+  function countPiped(lines: readonly string[]): {
+    lines: number
+    words: number
+    chars: number
+  } {
+    let words = 0
+    let chars = 0
+    for (const line of lines) {
+      words += line.split(/\s+/).filter((word) => word !== '').length
+      chars += line.length + 1
+    }
+    return { lines: lines.length, words, chars }
+  }
+
+  function pipedWc(
+    counts: { lines: number; words: number; chars: number },
+    fields: { lines: boolean; words: boolean; chars: boolean } = {
+      lines: true,
+      words: true,
+      chars: true,
+    },
+  ): string {
+    const values = [
+      ...(fields.lines ? [counts.lines] : []),
+      ...(fields.words ? [counts.words] : []),
+      ...(fields.chars ? [counts.chars] : []),
+    ]
+    const width = values.reduce(
+      (column, value) => Math.max(column, String(value).length),
+      1,
+    )
+    return values.map((value) => String(value).padStart(width)).join(' ')
+  }
+
+  it('runs stages left to right and feeds printed lines forward', () => {
+    const toronto = outputLines('grep -i toronto about.txt')
+    expect(toronto.length).toBeGreaterThan(0)
+    expect(outputLines('cat about.txt | grep -i toronto')).toEqual(toronto)
+    expect(outputLines('cat about.txt | grep -i toronto | wc -l')).toEqual([
+      String(toronto.length),
+    ])
+    expect(outputLines('ls | wc -l')).toEqual(['3'])
+    expect(outputLines('ls projects | wc -l')).toEqual([
+      String(projects.length),
+    ])
+    expect(outputLines('cat resume.txt | sort | uniq')).toEqual(
+      outputLines('sort -u resume.txt'),
+    )
+    expect(outputLines('cat resume.txt | sort | uniq -c')).toEqual(
+      collapseAdjacentLines(outputLines('sort resume.txt'), true),
+    )
+    expect(outputLines('sort resume.txt resume.txt | uniq')).toEqual(
+      outputLines('sort -u resume.txt'),
+    )
+    expect(outputLines('cat about.txt | head -n 1')).toEqual(
+      outputLines('head -n 1 about.txt'),
+    )
+    expect(outputLines('cat about.txt | tail -n 2')).toEqual(
+      outputLines('tail -n 2 about.txt'),
+    )
+    expect(outputLines('cat about.txt | sort -r')).toEqual(
+      outputLines('sort -r about.txt'),
+    )
+    expect(outputLines('cat about.txt | grep -n -i toronto')).toEqual(
+      outputLines('grep -n -i toronto about.txt'),
+    )
+    expect(outputLines('echo Toronto | grep -i toronto')).toEqual(['Toronto'])
+    expect(outputLines('echo hello | wc')).toEqual([
+      pipedWc(countPiped(['hello'])),
+    ])
+    expect(outputLines('echo hello | wc -c')).toEqual(['6'])
+    expect(outputLines('ls | wc')).toEqual([pipedWc(countPiped(outputLines('ls')))])
+    expect(outputLines('grep nope about.txt | wc -l')).toEqual(['0'])
+    expect(outputLines('grep nope about.txt | head')).toEqual([])
+    expect(outputLines('grep nope about.txt | sort')).toEqual([])
+    expect(outputLines('grep nope about.txt | uniq')).toEqual([])
+
+    const entries = runLine('  ls   |   wc   -l  ')
+    expect(entries[0]).toEqual({
+      kind: 'echo',
+      line: '  ls   |   wc   -l  ',
+      cwd: '',
+    })
+    expect(outputLines('  ls   |   wc   -l  ')).toEqual(['3'])
+    expect(outputLines('ls|wc -l')).toEqual(['3'])
+    expect(outputLines('cat about.txt | grep -i toronto').join('\n')).not.toContain(
+      'coming soon',
+    )
+  })
+
+  it('reads a file when a filter has a path and stdin when it does not', () => {
+    expect(outputLines('echo nope | grep -i toronto about.txt')).toEqual(
+      outputLines('grep -i toronto about.txt'),
+    )
+    expect(outputLines('echo nope | wc -l about.txt')).toEqual(
+      outputLines('wc -l about.txt'),
+    )
+    expect(outputLines('echo nope | head -n 1 about.txt')).toEqual(
+      outputLines('head -n 1 about.txt'),
+    )
+    expect(outputLines('echo nope | tail -n 1 resume.txt')).toEqual(
+      outputLines('tail -n 1 resume.txt'),
+    )
+    expect(outputLines('echo nope | sort -r about.txt')).toEqual(
+      outputLines('sort -r about.txt'),
+    )
+    expect(outputLines('ls | uniq about.txt')).toEqual(
+      outputLines('uniq about.txt'),
+    )
+    expect(outputLines('ls | cat')).toEqual(['cat: missing operand'])
+    expect(outputLines('grep -i toronto | wc -l')).toEqual([
+      'grep: missing operand',
+    ])
+    expect(outputLines('cat ../about.txt | grep -i toronto', 'projects')).toEqual(
+      outputLines('grep -i toronto about.txt'),
+    )
+  })
+
+  it('prints a shell error and stops the pipeline', () => {
+    expect(outputLines('cat missing | wc -l')).toEqual([
+      'cat: missing: No such file or directory',
+    ])
+    expect(outputLines('cat about.txt missing | wc -l')).toEqual(
+      outputLines('cat about.txt missing'),
+    )
+    expect(outputLines('ls | grep')).toEqual([
+      'usage: grep [-in] pattern file...',
+    ])
+    expect(outputLines('cat about.txt | sort -x')).toEqual([
+      "sort: invalid option -- 'x'",
+    ])
+    expect(outputLines('ls | sort -x | wc -l')).toEqual([
+      "sort: invalid option -- 'x'",
+    ])
+    expect(outputLines('cat about.txt | nosuch | wc')).toEqual([
+      'command not found: nosuch',
+    ])
+    expect(outputLines('ls | wc -x')).toEqual(["wc: invalid option -- 'x'"])
+    expect(outputLines('ls | head -n 0')).toEqual([
+      "head: invalid number of lines: '0'",
+    ])
+    expect(outputLines('ls | uniq a b')).toEqual(['uniq: too many arguments'])
+    expect(outputLines('cd nope | pwd')).toEqual([
+      'cd: nope: No such file or directory',
+    ])
+    expect(outputLines('sort foo about.txt | wc -l')).toEqual(
+      outputLines('sort foo about.txt'),
+    )
+    expect(cwdAfter('cat missing | wc -l', 'projects')).toBe('projects')
+    expect(themeAfter('cat missing | wc -l', 'amber')).toBe('amber')
+    expect(themeToStore('cat missing | wc -l', 'amber')).toBeNull()
+  })
+
+  it('prints a syntax error for an empty stage', () => {
+    for (const line of ['ls |', '| wc', 'ls | | wc', 'ls||wc', '|', ' | ']) {
+      expect(runLine(line)[0]).toEqual({ kind: 'echo', line, cwd: '' })
+      expect(outputLines(line)).toEqual([pipelineSyntaxError])
+      expect(cwdAfter(line, 'projects')).toBe('projects')
+      expect(themeAfter(line, 'mono')).toBe('mono')
+      expect(themeToStore(line, 'mono')).toBeNull()
+    }
+  })
+
+  it('keeps the directory, theme, and earlier scrollback', () => {
+    expect(cwdAfter('cd projects | pwd')).toBe('')
+    expect(outputLines('cd projects | pwd')).toEqual(['~'])
+    expect(cwdAfter('ls | wc -l', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | theme amber', 'green')).toBe('green')
+    expect(themeToStore('echo hi | theme amber', 'green')).toBeNull()
+    expect(outputLines('echo hi | theme amber', '', [], 'green')).toEqual([
+      'theme set to amber',
+    ])
+    expect(
+      applyLine([{ kind: 'output', line: 'kept' }], 'echo hi | clear'),
+    ).toEqual([
+      { kind: 'output', line: 'kept' },
+      { kind: 'echo', line: 'echo hi | clear', cwd: '' },
+    ])
+    expect(applyLine([{ kind: 'output', line: 'kept' }], 'clear')).toEqual([])
+  })
+
+  it('notes pipes in the manual pages for help and the text filters', () => {
+    expect(outputLines('man help').join('\n')).toContain('syntax error')
+    expect(outputLines('man help').join('\n')).toContain('|')
+    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq']) {
+      expect(outputLines(`man ${name}`).join('\n')).toContain('piped input')
     }
   })
 })
