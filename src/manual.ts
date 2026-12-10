@@ -19,7 +19,10 @@ export type ManualPage = {
 const PAGES = {
   help: {
     synopsis: 'help',
-    description: ['List every command with a one-line description.'],
+    description: [
+      'List every command with a one-line description.',
+      'A pipe (|) feeds printed lines to the next command. An error stops the pipeline, and an empty stage is a syntax error.',
+    ],
   },
   clear: {
     synopsis: 'clear',
@@ -60,42 +63,42 @@ const PAGES = {
     synopsis: 'head [-n lines] file...',
     description: [
       'Print the first lines of each file. The default count is 10, and -n sets it.',
-      'More than one file adds a header. A missing path, a directory, or a bad count prints a shell error.',
+      'More than one file adds a header. A missing path, a directory, or a bad count prints a shell error. With no file, read piped input.',
     ],
   },
   tail: {
     synopsis: 'tail [-n lines] file...',
     description: [
       'Print the last lines of each file. The default count is 10, and -n sets it.',
-      'More than one file adds a header. A missing path, a directory, or a bad count prints a shell error.',
+      'More than one file adds a header. A missing path, a directory, or a bad count prints a shell error. With no file, read piped input.',
     ],
   },
   wc: {
     synopsis: 'wc [-lwc] file...',
     description: [
       'Count lines, words, and characters in each file and print them with the path.',
-      '-l, -w, and -c select counts. More than one file adds a total. A missing path or a directory prints a shell error.',
+      '-l, -w, and -c select counts. More than one file adds a total. A missing path or a directory prints a shell error. With no file, read piped input.',
     ],
   },
   grep: {
     synopsis: 'grep [-in] pattern file...',
     description: [
       'Print each line that contains the pattern. The match is a case-sensitive substring, and -i ignores case.',
-      '-n prefixes the line number. More than one file prefixes the path. A missing pattern prints a usage error. A missing path or a directory prints a shell error.',
+      '-n prefixes the line number. More than one file prefixes the path. A missing pattern prints a usage error. A missing path or a directory prints a shell error. With no file, read piped input.',
     ],
   },
   sort: {
     synopsis: 'sort [-ru] file...',
     description: [
       'Print the lines of each file in lexicographic order. Several files are combined into one list.',
-      '-r reverses the order, and -u prints each distinct line once. A missing path or a directory prints a shell error.',
+      '-r reverses the order, and -u prints each distinct line once. A missing path or a directory prints a shell error. With no file, read piped input.',
     ],
   },
   uniq: {
     synopsis: 'uniq [-c] file',
     description: [
       'Print the lines of a file, collapsing each run of adjacent identical lines into one. A repeated line that is not adjacent stays.',
-      '-c prefixes each line with its run count, right-aligned in seven columns and followed by a space. A missing path, a directory, or an unknown flag prints a shell error.',
+      '-c prefixes each line with its run count, right-aligned in seven columns and followed by a space. A missing path, a directory, or an unknown flag prints a shell error. With no file, read piped input.',
     ],
   },
   find: {

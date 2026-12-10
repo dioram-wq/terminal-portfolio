@@ -218,6 +218,17 @@ function pathError(
   return `${command}: ${path}: Is a directory`
 }
 
+// ok is false when any line is a shell error. Callers that print a command on
+// its own still show lines. A pipeline stops after a failed command.
+export type CommandOutput = {
+  ok: boolean
+  lines: string[]
+}
+
+function commandOutput(lines: string[], ok = true): CommandOutput {
+  return { ok, lines }
+}
+
 function listNames(directory: FsDirectory): string[] {
   return directory.children.map((entry) =>
     entry.kind === 'directory' ? `${entry.name}/` : entry.name,
@@ -285,10 +296,10 @@ function longRow(node: FsNode, name: string): LsRow {
   }
 }
 
-export function lsLines(args: readonly string[], cwd = ''): string[] {
+export function lsLines(args: readonly string[], cwd = ''): CommandOutput {
   const request = parseLsArgs(args)
   if (!request.ok) {
-    return [request.message]
+    return commandOutput([request.message], false)
   }
 
   const targets = request.paths.length === 0 ? ['.'] : request.paths
@@ -297,10 +308,12 @@ export function lsLines(args: readonly string[], cwd = ''): string[] {
     | { kind: 'rows'; header: string | null; rows: LsRow[] }
   > = []
   const rows: LsRow[] = []
+  let ok = true
 
   for (const target of targets) {
     const found = lookup(target, cwd)
     if (!found.ok) {
+      ok = false
       blocks.push({
         kind: 'text',
         lines: [pathError('ls', target, found.reason)],
@@ -357,28 +370,31 @@ export function lsLines(args: readonly string[], cwd = ''): string[] {
     }
     lines.push(...block.rows.map((row) => formatLongRow(row, width)))
   }
-  return lines
+  return commandOutput(lines, ok)
 }
 
-export function catLines(args: readonly string[], cwd = ''): string[] {
+export function catLines(args: readonly string[], cwd = ''): CommandOutput {
   if (args.length === 0) {
-    return ['cat: missing operand']
+    return commandOutput(['cat: missing operand'], false)
   }
 
   const lines: string[] = []
+  let ok = true
   for (const target of args) {
     const found = lookup(target, cwd)
     if (!found.ok) {
+      ok = false
       lines.push(pathError('cat', target, found.reason))
       continue
     }
     if (found.node.kind === 'directory') {
+      ok = false
       lines.push(pathError('cat', target, 'directory'))
       continue
     }
     lines.push(...found.node.lines)
   }
-  return lines
+  return commandOutput(lines, ok)
 }
 
 export function pwdLines(cwd: string): string[] {
@@ -446,10 +462,6 @@ function parseWcArgs(
     paths.push(arg)
   }
 
-  if (paths.length === 0) {
-    return { ok: false, message: 'wc: missing operand' }
-  }
-
   return {
     ok: true,
     fields: sawFlag
@@ -489,13 +501,29 @@ function formatWc(
   const columns = shownCounts(counts, fields).map((value) =>
     String(value).padStart(width),
   )
+  if (label === '') {
+    return columns.join(' ')
+  }
   return `${columns.join(' ')} ${label}`
 }
 
-export function wcLines(args: readonly string[], cwd = ''): string[] {
+export function wcLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
   const request = parseWcArgs(args)
   if (!request.ok) {
-    return [request.message]
+    return commandOutput([request.message], false)
+  }
+
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput(['wc: missing operand'], false)
+    }
+    const counts = countFile(input)
+    const width = wcWidth(shownCounts(counts, request.fields))
+    return commandOutput([formatWc(counts, request.fields, '', width)])
   }
 
   const rows: Array<
@@ -503,14 +531,17 @@ export function wcLines(args: readonly string[], cwd = ''): string[] {
     | { kind: 'count'; counts: WcCounts; label: string }
   > = []
   const total: WcCounts = { lines: 0, words: 0, chars: 0 }
+  let ok = true
 
   for (const target of request.paths) {
     const found = lookup(target, cwd)
     if (!found.ok) {
+      ok = false
       rows.push({ kind: 'error', line: pathError('wc', target, found.reason) })
       continue
     }
     if (found.node.kind === 'directory') {
+      ok = false
       rows.push({
         kind: 'error',
         line: pathError('wc', target, 'directory'),
@@ -543,7 +574,7 @@ export function wcLines(args: readonly string[], cwd = ''): string[] {
   if (request.paths.length > 1) {
     lines.push(formatWc(total, request.fields, 'total', width))
   }
-  return lines
+  return commandOutput(lines, ok)
 }
 
 // Each stored line is one line cat would print. head and tail count those lines.
@@ -614,10 +645,6 @@ function parseSliceArgs(
     paths.push(arg)
   }
 
-  if (paths.length === 0) {
-    return { ok: false, message: `${command}: missing operand` }
-  }
-
   return { ok: true, count, paths }
 }
 
@@ -636,22 +663,33 @@ function sliceLines(
   command: 'head' | 'tail',
   args: readonly string[],
   cwd: string,
-): string[] {
+  input: readonly string[] | null,
+): CommandOutput {
   const request = parseSliceArgs(command, args)
   if (!request.ok) {
-    return [request.message]
+    return commandOutput([request.message], false)
   }
 
   const from = command === 'head' ? 'start' : 'end'
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput([`${command}: missing operand`], false)
+    }
+    return commandOutput(takeLines(input, request.count, from))
+  }
+
   const blocks: string[][] = []
+  let ok = true
 
   for (const target of request.paths) {
     const found = lookup(target, cwd)
     if (!found.ok) {
+      ok = false
       blocks.push([pathError(command, target, found.reason)])
       continue
     }
     if (found.node.kind === 'directory') {
+      ok = false
       blocks.push([pathError(command, target, 'directory')])
       continue
     }
@@ -669,15 +707,23 @@ function sliceLines(
     }
     lines.push(...block)
   }
-  return lines
+  return commandOutput(lines, ok)
 }
 
-export function headLines(args: readonly string[], cwd = ''): string[] {
-  return sliceLines('head', args, cwd)
+export function headLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
+  return sliceLines('head', args, cwd, input)
 }
 
-export function tailLines(args: readonly string[], cwd = ''): string[] {
-  return sliceLines('tail', args, cwd)
+export function tailLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
+  return sliceLines('tail', args, cwd, input)
 }
 
 // A match is a substring of one stored line, the same lines cat would print.
@@ -731,10 +777,6 @@ function parseGrepArgs(
     return { ok: false, message: grepUsage }
   }
 
-  if (paths.length === 0) {
-    return { ok: false, message: 'grep: missing operand' }
-  }
-
   return { ok: true, ignoreCase, lineNumbers, pattern, paths }
 }
 
@@ -769,38 +811,81 @@ function formatGrepMatch(
   return `${parts.join(':')}:${line}`
 }
 
-export function grepLines(args: readonly string[], cwd = ''): string[] {
+function grepBody(
+  lines: readonly string[],
+  pattern: string,
+  ignoreCase: boolean,
+  lineNumbers: boolean,
+  path: string,
+  showPath: boolean,
+): string[] {
+  const matches: string[] = []
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    if (!lineMatches(line, pattern, ignoreCase)) {
+      continue
+    }
+    matches.push(formatGrepMatch(line, index, path, showPath, lineNumbers))
+  }
+  return matches
+}
+
+export function grepLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
   const request = parseGrepArgs(args)
   if (!request.ok) {
-    return [request.message]
+    return commandOutput([request.message], false)
+  }
+
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput(['grep: missing operand'], false)
+    }
+    return commandOutput(
+      grepBody(
+        input,
+        request.pattern,
+        request.ignoreCase,
+        request.lineNumbers,
+        '',
+        false,
+      ),
+    )
   }
 
   const showPath = request.paths.length > 1
   const lines: string[] = []
+  let ok = true
 
   for (const target of request.paths) {
     const found = lookup(target, cwd)
     if (!found.ok) {
+      ok = false
       lines.push(pathError('grep', target, found.reason))
       continue
     }
     if (found.node.kind === 'directory') {
+      ok = false
       lines.push(pathError('grep', target, 'directory'))
       continue
     }
 
-    for (let index = 0; index < found.node.lines.length; index += 1) {
-      const line = found.node.lines[index] ?? ''
-      if (!lineMatches(line, request.pattern, request.ignoreCase)) {
-        continue
-      }
-      lines.push(
-        formatGrepMatch(line, index, target, showPath, request.lineNumbers),
-      )
-    }
+    lines.push(
+      ...grepBody(
+        found.node.lines,
+        request.pattern,
+        request.ignoreCase,
+        request.lineNumbers,
+        target,
+        showPath,
+      ),
+    )
   }
 
-  return lines
+  return commandOutput(lines, ok)
 }
 
 // sort concatenates the stored lines cat would print, then orders them by
@@ -839,10 +924,6 @@ function parseSortArgs(
     paths.push(arg)
   }
 
-  if (paths.length === 0) {
-    return { ok: false, message: 'sort: missing operand' }
-  }
-
   return { ok: true, reverse, unique, paths }
 }
 
@@ -872,10 +953,32 @@ function uniqueSorted(lines: readonly string[]): string[] {
   return unique
 }
 
-export function sortLines(args: readonly string[], cwd = ''): string[] {
+function orderLines(
+  lines: readonly string[],
+  reverse: boolean,
+  unique: boolean,
+): string[] {
+  const ordered = [...lines].sort((left, right) =>
+    compareSortedLines(left, right, reverse),
+  )
+  return unique ? uniqueSorted(ordered) : ordered
+}
+
+export function sortLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
   const request = parseSortArgs(args)
   if (!request.ok) {
-    return [request.message]
+    return commandOutput([request.message], false)
+  }
+
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput(['sort: missing operand'], false)
+    }
+    return commandOutput(orderLines(input, request.reverse, request.unique))
   }
 
   const errors: string[] = []
@@ -894,10 +997,10 @@ export function sortLines(args: readonly string[], cwd = ''): string[] {
     body.push(...found.node.lines)
   }
 
-  const ordered = [...body].sort((left, right) =>
-    compareSortedLines(left, right, request.reverse),
+  return commandOutput(
+    [...errors, ...orderLines(body, request.reverse, request.unique)],
+    errors.length === 0,
   )
-  return [...errors, ...(request.unique ? uniqueSorted(ordered) : ordered)]
 }
 
 // uniq prints the stored lines cat would print, collapsing each run of
@@ -941,7 +1044,9 @@ export function collapseAdjacentLines(
 
 function parseUniqArgs(
   args: readonly string[],
-): { ok: true; counts: boolean; path: string } | { ok: false; message: string } {
+):
+  | { ok: true; counts: boolean; path: string | null }
+  | { ok: false; message: string } {
   let counts = false
   let optionsDone = false
   const paths: string[] = []
@@ -966,31 +1071,42 @@ function parseUniqArgs(
     paths.push(arg)
   }
 
-  if (paths.length === 0) {
-    return { ok: false, message: 'uniq: missing operand' }
-  }
   if (paths.length > 1) {
     return { ok: false, message: 'uniq: too many arguments' }
   }
 
-  return { ok: true, counts, path: paths[0] ?? '' }
+  return { ok: true, counts, path: paths[0] ?? null }
 }
 
-export function uniqLines(args: readonly string[], cwd = ''): string[] {
+export function uniqLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
   const request = parseUniqArgs(args)
   if (!request.ok) {
-    return [request.message]
+    return commandOutput([request.message], false)
+  }
+
+  if (request.path === null) {
+    if (input === null) {
+      return commandOutput(['uniq: missing operand'], false)
+    }
+    return commandOutput(collapseAdjacentLines(input, request.counts))
   }
 
   const found = lookup(request.path, cwd)
   if (!found.ok) {
-    return [pathError('uniq', request.path, found.reason)]
+    return commandOutput([pathError('uniq', request.path, found.reason)], false)
   }
   if (found.node.kind === 'directory') {
-    return [pathError('uniq', request.path, 'directory')]
+    return commandOutput(
+      [pathError('uniq', request.path, 'directory')],
+      false,
+    )
   }
 
-  return collapseAdjacentLines(found.node.lines, request.counts)
+  return commandOutput(collapseAdjacentLines(found.node.lines, request.counts))
 }
 
 function countNodes(directory: FsDirectory): {
@@ -1030,28 +1146,28 @@ function countPhrase(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`
 }
 
-export function treeLines(args: readonly string[], cwd = ''): string[] {
+export function treeLines(args: readonly string[], cwd = ''): CommandOutput {
   if (args.length > 1) {
-    return ['tree: too many arguments']
+    return commandOutput(['tree: too many arguments'], false)
   }
 
   const target = args.length === 0 ? '.' : args[0]
   const found = lookup(target, cwd)
   if (!found.ok) {
-    return [pathError('tree', target, found.reason)]
+    return commandOutput([pathError('tree', target, found.reason)], false)
   }
   if (found.node.kind !== 'directory') {
-    return [pathError('tree', target, 'not_directory')]
+    return commandOutput([pathError('tree', target, 'not_directory')], false)
   }
 
   const counts = countNodes(found.node)
   const label = args.length === 0 ? '.' : target
-  return [
+  return commandOutput([
     label,
     ...treeBody(found.node, ''),
     '',
     `${countPhrase(counts.directories, 'directory', 'directories')}, ${countPhrase(counts.files, 'file', 'files')}`,
-  ]
+  ])
 }
 
 // find prints the start path, then every descendant, depth-first. Children are
@@ -1206,20 +1322,20 @@ function collectFind(
   }
 }
 
-export function findLines(args: readonly string[], cwd = ''): string[] {
+export function findLines(args: readonly string[], cwd = ''): CommandOutput {
   const request = parseFindArgs(args)
   if (!request.ok) {
-    return [request.message]
+    return commandOutput([request.message], false)
   }
 
   const found = walk(request.path, cwd)
   if (!found.ok) {
-    return [pathError('find', request.path, found.reason)]
+    return commandOutput([pathError('find', request.path, found.reason)], false)
   }
 
   const lines: string[] = []
   collectFind(found.node, request.path, request.name, request.type, lines)
-  return lines
+  return commandOutput(lines)
 }
 
 export function changeDirectory(

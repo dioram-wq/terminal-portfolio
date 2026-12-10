@@ -19,6 +19,11 @@ import {
 } from './filesystem.ts'
 import { formatHistory } from './history.ts'
 import { neofetchCard } from './neofetch.ts'
+import {
+  pipelineSyntaxError,
+  runPipeline,
+  splitPipeline,
+} from './pipeline.ts'
 import { DEFAULT_THEME, themeCommand, type ThemeName } from './theme.ts'
 
 // The prompt shows this name, as in visitor@portfolio.
@@ -33,6 +38,15 @@ export type ScrollbackEntry =
 type LineEffect =
   | { kind: 'append'; entries: ScrollbackEntry[] }
   | { kind: 'clear' }
+
+type Produced = {
+  ok: boolean
+  lines: readonly string[]
+  card: { logo: readonly string[]; info: readonly string[] } | null
+  cwd: string
+  theme: ThemeName
+  clear: boolean
+}
 
 function output(lines: readonly string[]): ScrollbackEntry[] {
   return lines.map((line): ScrollbackEntry => ({ kind: 'output', line }))
@@ -49,6 +63,125 @@ function helpLines(): string[] {
   )
 }
 
+function done(
+  lines: readonly string[],
+  cwd: string,
+  theme: ThemeName,
+  ok = true,
+): Produced {
+  return { ok, lines, card: null, cwd, theme, clear: false }
+}
+
+// input is null when the command is not reading a pipe. Text filters use it
+// only when they have no path. cd and theme report a new cwd or theme, and
+// the caller applies that only when the command is the whole line.
+function runCommand(
+  name: string,
+  args: readonly string[],
+  cwd: string,
+  history: readonly string[],
+  theme: ThemeName,
+  input: readonly string[] | null,
+  piped: boolean,
+): Produced {
+  if (name === 'clear') {
+    return { ok: true, lines: [], card: null, cwd, theme, clear: true }
+  }
+  if (name === 'help') {
+    return done(helpLines(), cwd, theme)
+  }
+  if (name === 'about') {
+    return done(aboutText(), cwd, theme)
+  }
+  if (name === 'projects') {
+    return done(projectsText(), cwd, theme)
+  }
+  if (name === 'resume') {
+    return done(resumeText(), cwd, theme)
+  }
+  if (name === 'ls') {
+    const result = lsLines(args, cwd)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'cat') {
+    const result = catLines(args, cwd)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'head') {
+    const result = headLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'tail') {
+    const result = tailLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'wc') {
+    const result = wcLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'grep') {
+    const result = grepLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'sort') {
+    const result = sortLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'uniq') {
+    const result = uniqLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'find') {
+    const result = findLines(args, cwd)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'cd') {
+    const next = changeDirectory(cwd, args)
+    return done(next.lines, next.cwd, theme, next.lines.length === 0)
+  }
+  if (name === 'pwd') {
+    return done(pwdLines(cwd), cwd, theme)
+  }
+  if (name === 'tree') {
+    const result = treeLines(args, cwd)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'history') {
+    return done(formatHistory(history), cwd, theme)
+  }
+  if (name === 'whoami') {
+    return done([shellUser], cwd, theme)
+  }
+  if (name === 'echo') {
+    return done([args.join(' ')], cwd, theme)
+  }
+  if (name === 'theme') {
+    const next = themeCommand(args, theme)
+    const ok = next.lines.every((line) => !line.startsWith('theme: '))
+    return done(next.lines, cwd, next.theme, ok)
+  }
+  if (name === 'man') {
+    const lines = manCommand(args)
+    const ok = lines.every((line) => !line.startsWith('man: '))
+    return done(lines, cwd, theme, ok)
+  }
+  if (name === 'neofetch') {
+    const card = neofetchCard(theme, shellUser, shellName)
+    if (piped) {
+      return done([...card.logo, ...card.info], cwd, theme)
+    }
+    return { ok: true, lines: [], card, cwd, theme, clear: false }
+  }
+  return done([`${name}: coming soon`], cwd, theme, false)
+}
+
+function entriesFor(echo: ScrollbackEntry, ran: Produced): ScrollbackEntry[] {
+  if (ran.card) {
+    return [echo, { kind: 'card', logo: ran.card.logo, info: ran.card.info }]
+  }
+  return [echo, ...output(ran.lines)]
+}
+
 function effectFor(
   line: string,
   cwd: string,
@@ -56,6 +189,53 @@ function effectFor(
   theme: ThemeName,
 ): { effect: LineEffect; cwd: string; theme: ThemeName } {
   const echo: ScrollbackEntry = { kind: 'echo', line, cwd }
+
+  if (line.includes('|')) {
+    const split = splitPipeline(line)
+    if (!split.ok) {
+      return {
+        effect: {
+          kind: 'append',
+          entries: [echo, { kind: 'output', line: split.message }],
+        },
+        cwd,
+        theme,
+      }
+    }
+
+    const pipeline = runPipeline(split.stages, (stage, input) => {
+      const parsed = parseCommand(stage)
+      if (parsed.kind === 'empty') {
+        return { ok: false, lines: [pipelineSyntaxError] }
+      }
+      if (parsed.kind === 'unknown') {
+        return { ok: false, lines: [`command not found: ${parsed.name}`] }
+      }
+      const ran = runCommand(
+        parsed.name,
+        parsed.args,
+        cwd,
+        history,
+        theme,
+        input,
+        true,
+      )
+      if (ran.clear) {
+        return { ok: true, lines: [] }
+      }
+      return { ok: ran.ok, lines: ran.lines }
+    })
+
+    return {
+      effect: {
+        kind: 'append',
+        entries: [echo, ...output(pipeline.lines)],
+      },
+      cwd,
+      theme,
+    }
+  }
+
   const parsed = parseCommand(line)
 
   switch (parsed.kind) {
@@ -73,226 +253,25 @@ function effectFor(
         cwd,
         theme,
       }
-    case 'command':
-      if (parsed.name === 'clear') {
+    case 'command': {
+      const ran = runCommand(
+        parsed.name,
+        parsed.args,
+        cwd,
+        history,
+        theme,
+        null,
+        false,
+      )
+      if (ran.clear) {
         return { effect: { kind: 'clear' }, cwd, theme }
       }
-      if (parsed.name === 'help') {
-        return {
-          effect: { kind: 'append', entries: [echo, ...output(helpLines())] },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'about') {
-        return {
-          effect: { kind: 'append', entries: [echo, ...output(aboutText())] },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'projects') {
-        return {
-          effect: { kind: 'append', entries: [echo, ...output(projectsText())] },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'resume') {
-        return {
-          effect: { kind: 'append', entries: [echo, ...output(resumeText())] },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'ls') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(lsLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'cat') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(catLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'head') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(headLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'tail') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(tailLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'wc') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(wcLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'grep') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(grepLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'sort') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(sortLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'uniq') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(uniqLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'find') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(findLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'cd') {
-        const next = changeDirectory(cwd, parsed.args)
-        return {
-          effect: { kind: 'append', entries: [echo, ...output(next.lines)] },
-          cwd: next.cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'pwd') {
-        return {
-          effect: { kind: 'append', entries: [echo, ...output(pwdLines(cwd))] },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'tree') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(treeLines(parsed.args, cwd))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'history') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(formatHistory(history))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'whoami') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output([shellUser])],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'echo') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output([parsed.args.join(' ')])],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'theme') {
-        const next = themeCommand(parsed.args, theme)
-        return {
-          effect: { kind: 'append', entries: [echo, ...output(next.lines)] },
-          cwd,
-          theme: next.theme,
-        }
-      }
-      if (parsed.name === 'man') {
-        return {
-          effect: {
-            kind: 'append',
-            entries: [echo, ...output(manCommand(parsed.args))],
-          },
-          cwd,
-          theme,
-        }
-      }
-      if (parsed.name === 'neofetch') {
-        const card = neofetchCard(theme, shellUser, shellName)
-        return {
-          effect: {
-            kind: 'append',
-            entries: [
-              echo,
-              { kind: 'card', logo: card.logo, info: card.info },
-            ],
-          },
-          cwd,
-          theme,
-        }
-      }
       return {
-        effect: {
-          kind: 'append',
-          entries: [
-            echo,
-            { kind: 'output', line: `${parsed.name}: coming soon` },
-          ],
-        },
-        cwd,
-        theme,
+        effect: { kind: 'append', entries: entriesFor(echo, ran) },
+        cwd: ran.cwd,
+        theme: ran.theme,
       }
+    }
   }
 }
 
