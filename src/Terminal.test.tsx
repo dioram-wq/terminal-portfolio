@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { COMMANDS } from './commandParser.ts'
 import { about, projects, resume } from './content.ts'
+import './index.css'
 import { Terminal } from './Terminal.tsx'
 import { shellName, shellUser } from './runLine.ts'
 import { THEME_STORAGE_KEY } from './theme.ts'
@@ -37,6 +38,14 @@ function commandTexts(): string[] {
 
 function numberedHistory(): string[] {
   return outputTexts().filter((line) => /^\s+\d+\s{2}/.test(line))
+}
+
+function scrollPane(): HTMLElement {
+  const pane = document.querySelector('.terminal__scroll')
+  if (!(pane instanceof HTMLElement)) {
+    throw new Error('missing scroll pane')
+  }
+  return pane
 }
 
 describe('Terminal', () => {
@@ -1065,5 +1074,46 @@ describe('Terminal', () => {
     expect(input).toHaveProperty('value', 'draft')
     expect(screen.getByText(about.name)).toBeTruthy()
     expect(screen.queryByText('draft^C')).toBeNull()
+  })
+
+  it('keeps the newest lines in view after a command and after clear', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+    const pane = scrollPane()
+    const prompt = document.querySelector(
+      '.terminal__prompt:not(.terminal__prompt--logged)',
+    )
+    const terminal = document.querySelector('.terminal')
+
+    expect(getComputedStyle(pane).overflowY).toBe('auto')
+    expect(getComputedStyle(prompt!).position).toBe('sticky')
+    expect(getComputedStyle(terminal!).display).toBe('flex')
+    expect(getComputedStyle(terminal!).maxHeight).toBe('100%')
+    expect(pane.scrollTop).toBe(0)
+
+    Object.defineProperty(pane, 'scrollHeight', {
+      configurable: true,
+      get: () => 1800,
+    })
+
+    runCommand(input, 'help')
+    expect(outputTexts().length).toBeGreaterThan(10)
+    expect(pane.scrollTop).toBe(1800)
+    expect(screen.getByRole('textbox', { name: 'Command' })).toBeTruthy()
+
+    runCommand(input, 'clear')
+    expect(screen.getByRole('log').textContent).toBe('')
+    expect(pane.scrollTop).toBe(0)
+    expect(screen.getByText('Welcome to the terminal portfolio.')).toBeTruthy()
+
+    runCommand(input, 'tree')
+    expect(outputTexts().length).toBeGreaterThan(5)
+    expect(pane.scrollTop).toBe(1800)
+
+    fireEvent.change(input, { target: { value: 'ls ' } })
+    fireEvent.keyDown(input, { key: 'l', ctrlKey: true })
+    expect(screen.getByRole('log').textContent).toBe('')
+    expect(input).toHaveProperty('value', 'ls ')
+    expect(pane.scrollTop).toBe(0)
   })
 })

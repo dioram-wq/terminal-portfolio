@@ -13,5 +13,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
+    // Load the terminal stylesheet so tests can read layout rules.
+    css: true,
   },
 })
