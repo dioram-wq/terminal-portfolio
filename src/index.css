@@ -199,8 +199,16 @@ body {
 
 .terminal__link,
 .terminal__link:visited {
-  color: var(--link);
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+.terminal__link:hover,
+.terminal__link:focus {
+  color: inherit;
+  text-decoration: underline;
   text-underline-offset: 2px;
 }
 

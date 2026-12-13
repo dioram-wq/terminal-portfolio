@@ -18,6 +18,7 @@ import {
   type CommandHistory,
 } from './history.ts'
 import { applyLineEdit, lineEditFor } from './lineEdit.ts'
+import { splitLinkSegments } from './linkify.ts'
 import {
   applyLine,
   cwdAfter,
@@ -34,39 +35,34 @@ import {
   type ThemeName,
 } from './theme.ts'
 
-const URL_PATTERN = /https?:\/\/[^\s]+/g
-
 function outputLine(line: string): ReactNode {
-  const matches = [...line.matchAll(URL_PATTERN)]
-  if (matches.length === 0) {
+  const segments = splitLinkSegments(line)
+  const [only] = segments
+  if (segments.length === 1 && only?.kind === 'text') {
     return line
   }
 
-  const nodes: ReactNode[] = []
-  let cursor = 0
-  for (const match of matches) {
-    const url = match[0]
-    const index = match.index ?? 0
-    if (index > cursor) {
-      nodes.push(line.slice(cursor, index))
+  let offset = 0
+  return segments.map((segment) => {
+    const start = offset
+    if (segment.kind === 'text') {
+      offset += segment.text.length
+      return segment.text
     }
-    nodes.push(
+
+    offset += segment.url.length
+    return (
       <a
-        key={`${index}:${url}`}
+        key={start}
         className="terminal__link"
-        href={url}
+        href={segment.url}
         target="_blank"
         rel="noopener noreferrer"
       >
-        {url}
-      </a>,
+        {segment.url}
+      </a>
     )
-    cursor = index + url.length
-  }
-  if (cursor < line.length) {
-    nodes.push(line.slice(cursor))
-  }
-  return nodes
+  })
 }
 
 export function Terminal() {
