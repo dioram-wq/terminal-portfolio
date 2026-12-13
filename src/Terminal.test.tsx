@@ -48,6 +48,27 @@ function scrollPane(): HTMLElement {
   return pane
 }
 
+function linkStyle(selector: string): CSSStyleDeclaration | undefined {
+  for (const sheet of document.styleSheets) {
+    let rules: CSSRuleList
+    try {
+      rules = sheet.cssRules
+    } catch {
+      continue
+    }
+    for (const rule of rules) {
+      if (!(rule instanceof CSSStyleRule)) {
+        continue
+      }
+      const selectors = rule.selectorText.split(',').map((part) => part.trim())
+      if (selectors.includes(selector)) {
+        return rule.style
+      }
+    }
+  }
+  return undefined
+}
+
 describe('Terminal', () => {
   it('shows a welcome message and a prompt', () => {
     render(<Terminal />)
@@ -168,6 +189,54 @@ describe('Terminal', () => {
     expect(link.getAttribute('href')).toBe(project.url)
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('renders URLs as anchors and leaves trailing punctuation in the text', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+    const line = 'See https://example.com/docs. (http://example.org/a)'
+
+    runCommand(input, `echo ${line}`)
+
+    expect(outputTexts()).toEqual([line])
+
+    const docs = screen.getByRole('link', { name: 'https://example.com/docs' })
+    expect(docs.tagName).toBe('A')
+    expect(docs.getAttribute('href')).toBe('https://example.com/docs')
+    expect(docs.getAttribute('target')).toBe('_blank')
+    expect(docs.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(docs.classList.contains('terminal__link')).toBe(true)
+    expect(docs.textContent).toBe('https://example.com/docs')
+    expect(docs.tabIndex).toBe(0)
+
+    const other = screen.getByRole('link', { name: 'http://example.org/a' })
+    expect(other.getAttribute('href')).toBe('http://example.org/a')
+    expect(other.getAttribute('target')).toBe('_blank')
+    expect(other.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(other.textContent).toBe('http://example.org/a')
+
+    const output = docs.parentElement
+    expect(output).toBeTruthy()
+    expect(getComputedStyle(docs).color).toBe(getComputedStyle(output!).color)
+    expect(getComputedStyle(docs).fontFamily).toBe(
+      getComputedStyle(output!).fontFamily,
+    )
+    expect(getComputedStyle(docs).textDecorationLine).toBe('none')
+
+    const hover = linkStyle('.terminal__link:hover')
+    const focus = linkStyle('.terminal__link:focus')
+    expect(hover?.textDecorationLine).toBe('underline')
+    expect(focus?.textDecorationLine).toBe('underline')
+
+    docs.focus()
+    expect(document.activeElement).toBe(docs)
+    expect(getComputedStyle(docs).textDecorationLine).toBe('underline')
+
+    runCommand(input, 'theme amber')
+    expect(getComputedStyle(docs).color).toBe(getComputedStyle(output!).color)
+
+    runCommand(input, 'echo https://example.com/docs. | wc -c')
+    expect(outputTexts().at(-1)).toBe('26')
   })
 
   it('prints shell errors for cat', () => {
