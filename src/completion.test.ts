@@ -242,8 +242,8 @@ describe('completeCommand', () => {
     })
 
     expect(completeCommand('n')).toEqual({
-      line: 'neofetch ',
-      matches: ['neofetch'],
+      line: 'n',
+      matches: ['nl', 'neofetch'],
     })
 
     expect(completeCommand('neofetch extra')).toEqual({

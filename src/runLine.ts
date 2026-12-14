@@ -13,6 +13,7 @@ import {
   grepLines,
   sortLines,
   uniqLines,
+  nlLines,
   tailLines,
   treeLines,
   wcLines,
@@ -129,6 +130,10 @@ function runCommand(
   }
   if (name === 'uniq') {
     const result = uniqLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'nl') {
+    const result = nlLines(args, cwd, input)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

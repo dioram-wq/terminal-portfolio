@@ -101,6 +101,13 @@ const PAGES = {
       '-c prefixes each line with its run count, right-aligned in seven columns and followed by a space. A missing path, a directory, or an unknown flag prints a shell error. With no file, read piped input.',
     ],
   },
+  nl: {
+    synopsis: 'nl [file...]',
+    description: [
+      'Print each line with its line number. The number is right-aligned in six columns, then a tab, then the line. A longer number widens that field. Blank lines are numbered, and several files are one sequence.',
+      'A path resolves from the current directory. A missing path, a directory, or an unknown flag prints a shell error. With no file, read piped input.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [

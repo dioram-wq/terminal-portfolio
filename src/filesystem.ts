@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'find',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'nl' | 'find',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -1107,6 +1107,86 @@ export function uniqLines(
   }
 
   return commandOutput(collapseAdjacentLines(found.node.lines, request.counts))
+}
+
+// nl numbers the stored lines cat would print. The number is right-aligned in
+// six columns, then a tab, then the line, the same layout as cat -n. A longer
+// number widens that field. Blank lines are numbered. Several files share one
+// sequence. A missing path or a directory is an error in that place and does
+// not take a number. With no path, a pipeline's printed lines are numbered.
+export const nlNumberWidth = 6
+
+export function numberLines(
+  lines: readonly string[],
+  start = 1,
+): string[] {
+  return lines.map((line, index) => {
+    const number = String(start + index).padStart(nlNumberWidth)
+    return `${number}\t${line}`
+  })
+}
+
+function parseNlArgs(
+  args: readonly string[],
+): { ok: true; paths: string[] } | { ok: false; message: string } {
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (const arg of args) {
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      const flag = arg[1] ?? ''
+      return { ok: false, message: `nl: invalid option -- '${flag}'` }
+    }
+
+    paths.push(arg)
+  }
+
+  return { ok: true, paths }
+}
+
+export function nlLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
+  const request = parseNlArgs(args)
+  if (!request.ok) {
+    return commandOutput([request.message], false)
+  }
+
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput(['nl: missing operand'], false)
+    }
+    return commandOutput(numberLines(input))
+  }
+
+  const lines: string[] = []
+  let ok = true
+  let next = 1
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      ok = false
+      lines.push(pathError('nl', target, found.reason))
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      ok = false
+      lines.push(pathError('nl', target, 'directory'))
+      continue
+    }
+    lines.push(...numberLines(found.node.lines, next))
+    next += found.node.lines.length
+  }
+
+  return commandOutput(lines, ok)
 }
 
 function countNodes(directory: FsDirectory): {

@@ -12,6 +12,7 @@ export const COMMANDS = [
   { name: 'grep', description: 'Print lines that match a pattern' },
   { name: 'sort', description: 'Sort lines of a file' },
   { name: 'uniq', description: 'Collapse adjacent duplicate lines' },
+  { name: 'nl', description: 'Number the lines of a file' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },
