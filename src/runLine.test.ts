@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
-import { collapseAdjacentLines } from './filesystem.ts'
+import { collapseAdjacentLines, nlNumberWidth, numberLines } from './filesystem.ts'
 import { pipelineSyntaxError } from './pipeline.ts'
 import { neofetchCard } from './neofetch.ts'
 import {
@@ -2735,6 +2735,174 @@ describe('uniq', () => {
   })
 })
 
+describe('nl', () => {
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  it('numbers every line, including blanks, in a six-column field', () => {
+    expect(numberLines([])).toEqual([])
+    expect(numberLines(['only'])).toEqual(['     1\tonly'])
+    expect(numberLines(['  indented', ''])).toEqual([
+      '     1\t  indented',
+      '     2\t',
+    ])
+    expect(numberLines(['a', 'b'], 3)).toEqual(['     3\ta', '     4\tb'])
+    expect(numberLines(['a'], 999_999)[0]?.slice(0, nlNumberWidth)).toBe(
+      '999999',
+    )
+    expect(numberLines(['a'], 1_000_000)).toEqual(['1000000\ta'])
+
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('nl about.txt')).toEqual(numberLines(aboutText))
+    expect(outputLines('nl about.txt')[0]).toBe(`     1\t${about.name}`)
+    expect(outputLines('nl   about.txt')[0]).toBe(`     1\t${about.name}`)
+    expect(runLine('  nl   about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  nl   about.txt  ',
+      cwd: '',
+    })
+    expect(outputLines('nl about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('nl about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('nl about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('nl resume.txt', 'mono')).toBeNull()
+
+    const resumeText = outputLines('cat resume.txt')
+    const blank = resumeText.findIndex((line) => line === '')
+    expect(blank).toBeGreaterThan(0)
+    expect(outputLines('nl resume.txt')).toEqual(numberLines(resumeText))
+    expect(outputLines('nl resume.txt')[blank]).toBe(
+      `${String(blank + 1).padStart(nlNumberWidth)}\t`,
+    )
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`nl ${path}`)).toEqual(numberLines(text))
+    }
+  })
+
+  it('continues one sequence across files and skips a bad path', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+
+    expect(outputLines('nl about.txt resume.txt')).toEqual([
+      ...numberLines(aboutText),
+      ...numberLines(resumeText, aboutText.length + 1),
+    ])
+    expect(outputLines('nl about.txt projects resume.txt')).toEqual([
+      ...numberLines(aboutText),
+      'nl: projects: Is a directory',
+      ...numberLines(resumeText, aboutText.length + 1),
+    ])
+    expect(outputLines('nl nope about.txt')).toEqual([
+      'nl: nope: No such file or directory',
+      ...numberLines(aboutText),
+    ])
+    expect(outputLines('  nl   about.txt   resume.txt  ')).toEqual(
+      outputLines('nl about.txt resume.txt'),
+    )
+  })
+
+  it('resolves a path from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('nl ../about.txt', 'projects')).toEqual(
+      numberLines(aboutText),
+    )
+    expect(outputLines('nl ~/about.txt')).toEqual(numberLines(aboutText))
+    expect(outputLines('nl projects/../about.txt')).toEqual(
+      numberLines(aboutText),
+    )
+    expect(outputLines('nl ~/resume.txt', 'projects')).toEqual(
+      numberLines(outputLines('cat resume.txt')),
+    )
+    expect(cwdAfter('nl ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('nl nope', 'projects')).toBe('projects')
+  })
+
+  it('numbers piped input when no path is given', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('cat about.txt | nl')).toEqual(numberLines(aboutText))
+    expect(outputLines('echo hello | nl')).toEqual(numberLines(['hello']))
+    expect(outputLines('echo | nl')).toEqual(numberLines(['']))
+    expect(outputLines('ls | nl')).toEqual(numberLines(outputLines('ls')))
+    expect(outputLines('grep nope about.txt | nl')).toEqual([])
+    expect(outputLines('echo nope | nl about.txt')).toEqual(
+      outputLines('nl about.txt'),
+    )
+    expect(outputLines('cat about.txt | nl | nl')).toEqual(
+      numberLines(numberLines(aboutText)),
+    )
+    expect(outputLines('nl nope | wc -l')).toEqual([
+      'nl: nope: No such file or directory',
+    ])
+    expect(outputLines('cat about.txt | nl -x')).toEqual([
+      "nl: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('cat about.txt | nl', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | nl', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | nl', 'amber')).toBeNull()
+  })
+
+  it('reports a missing path, a directory, and a bad option', () => {
+    expect(outputLines('nl')).toEqual(['nl: missing operand'])
+    expect(outputLines('nl --')).toEqual(['nl: missing operand'])
+    expect(outputLines('nl -n about.txt')).toEqual([
+      "nl: invalid option -- 'n'",
+    ])
+    expect(outputLines('nl -ba about.txt')).toEqual([
+      "nl: invalid option -- 'b'",
+    ])
+    expect(outputLines('nl about.txt -n')).toEqual([
+      "nl: invalid option -- 'n'",
+    ])
+    expect(outputLines('nl nope')).toEqual([
+      'nl: nope: No such file or directory',
+    ])
+    expect(outputLines('nl -- -n')).toEqual([
+      'nl: -n: No such file or directory',
+    ])
+    expect(outputLines('nl -- about.txt')).toEqual(outputLines('nl about.txt'))
+    expect(outputLines('nl projects')).toEqual(['nl: projects: Is a directory'])
+    expect(outputLines('nl projects/')).toEqual([
+      'nl: projects/: Is a directory',
+    ])
+    expect(outputLines('nl about.txt/')).toEqual([
+      'nl: about.txt/: Not a directory',
+    ])
+    expect(outputLines('nl about.txt/extra')).toEqual([
+      'nl: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('NL')).toEqual(['command not found: NL'])
+    expect(cwdAfter('nl -n about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('nl -x about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('nl about.txt', 'amber')).toBeNull()
+    expect(outputLines('nl nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists nl in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'nl')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Number the lines of a file')
+    expect(outputLines('help')).toContain(
+      `${'nl'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man nl')
+    expect(page).toEqual(manCommand(['nl']))
+    expect(page).toContain('    nl — Number the lines of a file')
+    expect(page).toContain('    nl [file...]')
+    expect(page.join('\n')).toContain('six columns')
+    expect(page.join('\n')).toContain('piped input')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
 describe('man', () => {
   it('prints the manual page and keeps the directory and theme', () => {
     expect(runLine('man cd')[0]).toEqual({
@@ -2980,7 +3148,7 @@ describe('pipelines', () => {
   it('notes pipes in the manual pages for help and the text filters', () => {
     expect(outputLines('man help').join('\n')).toContain('syntax error')
     expect(outputLines('man help').join('\n')).toContain('|')
-    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq']) {
+    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'nl']) {
       expect(outputLines(`man ${name}`).join('\n')).toContain('piped input')
     }
   })

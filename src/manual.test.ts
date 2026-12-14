@@ -33,6 +33,7 @@ describe('manCommand', () => {
     expect(manCommand(['ls'])).toContain('    ls [-l] [path...]')
     expect(manCommand(['sort'])).toContain('    sort [-ru] file...')
     expect(manCommand(['uniq'])).toContain('    uniq [-c] file')
+    expect(manCommand(['nl'])).toContain('    nl [file...]')
     expect(manCommand(['man'])).toContain(
       '    man — Show the manual for a command',
     )

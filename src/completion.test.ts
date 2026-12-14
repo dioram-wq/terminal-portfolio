@@ -1008,6 +1008,67 @@ describe('path completion', () => {
     })
   })
 
+  it('completes nl and its path argument', () => {
+    expect(completeCommand('nl')).toEqual({
+      line: 'nl ',
+      matches: ['nl'],
+    })
+
+    expect(completeCommand('nl ab')).toEqual({
+      line: 'nl about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('nl pro')).toEqual({
+      line: 'nl projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('nl ')).toEqual({
+      line: 'nl ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('nl projects/c')).toEqual({
+      line: 'nl projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(completeCommand('nl c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
+      {
+        line: 'nl code-racer.txt',
+        matches: ['code-racer.txt'],
+      },
+    )
+
+    expect(
+      completeCommand('nl ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'nl ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('nl ~/ab')).toEqual({
+      line: 'nl ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('nl zz')).toEqual({
+      line: 'nl zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man nl')).toEqual({
+      line: 'man nl ',
+      matches: ['nl'],
+    })
+
+    expect(completeCommand('man n')).toEqual({
+      line: 'man n',
+      matches: ['nl', 'neofetch'],
+    })
+  })
+
   it('completes find and its path argument', () => {
     const projectFiles = [...projects]
       .map((project) => `${project.name}.txt`)

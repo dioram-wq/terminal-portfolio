@@ -1185,4 +1185,33 @@ describe('Terminal', () => {
     expect(input).toHaveProperty('value', 'ls ')
     expect(pane.scrollTop).toBe(0)
   })
+
+  it('numbers lines with nl and keeps a URL in the line clickable', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'nl' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'nl ')
+
+    runCommand(input, 'nl about.txt')
+    const log = screen.getByRole('log').textContent ?? ''
+    expect(log).toContain(`     1\t${about.name}`)
+    expect(log).toContain(`     2\t${about.introduction}`)
+    expect(log).toContain(`     3\t${about.focus}`)
+
+    const project = projects.find((entry) => entry.name === 'terminal-portfolio')
+    expect(project).toBeTruthy()
+    runCommand(input, 'nl projects/terminal-portfolio.txt')
+    const link = screen.getByRole('link', { name: project?.url })
+    expect(link.getAttribute('href')).toBe(project?.url)
+    expect(link.closest('p')?.textContent?.startsWith('     2\t')).toBe(true)
+
+    runCommand(input, 'nl')
+    expect(screen.getByText('nl: missing operand')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Number the lines of a file',
+    )
+  })
 })
