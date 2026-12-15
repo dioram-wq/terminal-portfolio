@@ -1069,6 +1069,82 @@ describe('path completion', () => {
     })
   })
 
+  it('completes rev and its path argument', () => {
+    expect(completeCommand('rev')).toEqual({
+      line: 'rev ',
+      matches: ['rev'],
+    })
+
+    expect(completeCommand('r')).toEqual({
+      line: 're',
+      matches: ['resume', 'rev'],
+    })
+
+    expect(completeCommand('re')).toEqual({
+      line: 're',
+      matches: ['resume', 'rev'],
+    })
+
+    expect(completeCommand('res')).toEqual({
+      line: 'resume ',
+      matches: ['resume'],
+    })
+
+    expect(completeCommand('rev ab')).toEqual({
+      line: 'rev about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('rev pro')).toEqual({
+      line: 'rev projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('rev ')).toEqual({
+      line: 'rev ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('rev projects/c')).toEqual({
+      line: 'rev projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(completeCommand('rev c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
+      {
+        line: 'rev code-racer.txt',
+        matches: ['code-racer.txt'],
+      },
+    )
+
+    expect(
+      completeCommand('rev ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'rev ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('rev ~/ab')).toEqual({
+      line: 'rev ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('rev zz')).toEqual({
+      line: 'rev zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man rev')).toEqual({
+      line: 'man rev ',
+      matches: ['rev'],
+    })
+
+    expect(completeCommand('man r')).toEqual({
+      line: 'man re',
+      matches: ['resume', 'rev'],
+    })
+  })
+
   it('completes find and its path argument', () => {
     const projectFiles = [...projects]
       .map((project) => `${project.name}.txt`)

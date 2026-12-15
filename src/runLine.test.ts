@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
-import { collapseAdjacentLines, nlNumberWidth, numberLines } from './filesystem.ts'
+import {
+  collapseAdjacentLines,
+  nlNumberWidth,
+  numberLines,
+  reverseLines,
+} from './filesystem.ts'
 import { pipelineSyntaxError } from './pipeline.ts'
 import { neofetchCard } from './neofetch.ts'
 import {
@@ -2898,6 +2903,196 @@ describe('nl', () => {
     expect(page).toContain('    nl — Number the lines of a file')
     expect(page).toContain('    nl [file...]')
     expect(page.join('\n')).toContain('six columns')
+    expect(page.join('\n')).toContain('piped input')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('rev', () => {
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  it('reverses the characters of every line and keeps the line order', () => {
+    expect(reverseLines([])).toEqual([])
+    expect(reverseLines([''])).toEqual([''])
+    expect(reverseLines(['ab', '  a', 'a  '])).toEqual(['ba', 'a  ', '  a'])
+    expect(reverseLines(['café', 'a😀b'])).toEqual(['éfac', 'b😀a'])
+    expect(reverseLines(reverseLines(['hello world']))).toEqual(['hello world'])
+
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('rev about.txt')).toEqual(reverseLines(aboutText))
+    expect(outputLines('rev about.txt')[0]).toBe(
+      [...about.name].reverse().join(''),
+    )
+    expect(outputLines('rev about.txt').at(-1)).toBe(
+      [...about.focus].reverse().join(''),
+    )
+    expect(outputLines('rev   about.txt')[0]).toBe(
+      [...about.name].reverse().join(''),
+    )
+    expect(runLine('  rev   about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  rev   about.txt  ',
+      cwd: '',
+    })
+    expect(outputLines('rev about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('rev about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('rev about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('rev resume.txt', 'mono')).toBeNull()
+
+    const resumeText = outputLines('cat resume.txt')
+    const blank = resumeText.findIndex((line) => line === '')
+    const indented = resumeText.find(
+      (line) => line.startsWith('  ') && line.trim() !== '',
+    )
+    expect(blank).toBeGreaterThan(0)
+    expect(indented?.startsWith('  ')).toBe(true)
+    expect(outputLines('rev resume.txt')).toEqual(reverseLines(resumeText))
+    expect(outputLines('rev resume.txt')[blank]).toBe('')
+    expect(outputLines('rev resume.txt')).toContain(
+      [...(indented ?? '')].reverse().join(''),
+    )
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`rev ${path}`)).toEqual(reverseLines(text))
+      expect(outputLines(`rev ${path} | rev`)).toEqual(text)
+    }
+  })
+
+  it('prints several files in order and keeps going after a bad path', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+
+    expect(outputLines('rev about.txt resume.txt')).toEqual([
+      ...reverseLines(aboutText),
+      ...reverseLines(resumeText),
+    ])
+    expect(outputLines('rev resume.txt about.txt')).toEqual([
+      ...reverseLines(resumeText),
+      ...reverseLines(aboutText),
+    ])
+    expect(outputLines('rev about.txt projects resume.txt')).toEqual([
+      ...reverseLines(aboutText),
+      'rev: projects: Is a directory',
+      ...reverseLines(resumeText),
+    ])
+    expect(outputLines('rev nope about.txt')).toEqual([
+      'rev: nope: No such file or directory',
+      ...reverseLines(aboutText),
+    ])
+    expect(outputLines('  rev   about.txt   resume.txt  ')).toEqual(
+      outputLines('rev about.txt resume.txt'),
+    )
+  })
+
+  it('resolves a path from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('rev ../about.txt', 'projects')).toEqual(
+      reverseLines(aboutText),
+    )
+    expect(outputLines('rev ~/about.txt')).toEqual(reverseLines(aboutText))
+    expect(outputLines('rev /about.txt', 'projects')).toEqual(
+      reverseLines(aboutText),
+    )
+    expect(outputLines('rev projects/../about.txt')).toEqual(
+      reverseLines(aboutText),
+    )
+    expect(outputLines('rev ~/resume.txt', 'projects')).toEqual(
+      reverseLines(outputLines('cat resume.txt')),
+    )
+    expect(outputLines('rev about.txt', 'projects')).toEqual([
+      'rev: about.txt: No such file or directory',
+    ])
+    expect(cwdAfter('rev ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('rev nope', 'projects')).toBe('projects')
+  })
+
+  it('reverses piped input when no path is given', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('cat about.txt | rev')).toEqual(reverseLines(aboutText))
+    expect(outputLines('cat about.txt | rev | rev')).toEqual(aboutText)
+    expect(outputLines('echo hello | rev')).toEqual(['olleh'])
+    expect(outputLines('echo hello world | rev')).toEqual(['dlrow olleh'])
+    expect(outputLines('echo | rev')).toEqual([''])
+    expect(outputLines('ls | rev')).toEqual(reverseLines(outputLines('ls')))
+    expect(outputLines('grep nope about.txt | rev')).toEqual([])
+    expect(outputLines('echo nope | rev about.txt')).toEqual(
+      outputLines('rev about.txt'),
+    )
+    expect(outputLines('rev about.txt projects | wc -l')).toEqual([
+      ...reverseLines(aboutText),
+      'rev: projects: Is a directory',
+    ])
+    expect(outputLines('rev nope | wc -l')).toEqual([
+      'rev: nope: No such file or directory',
+    ])
+    expect(outputLines('cat about.txt | rev -x')).toEqual([
+      "rev: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('cat about.txt | rev', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | rev', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | rev', 'amber')).toBeNull()
+  })
+
+  it('reports a missing path, a directory, and a bad option', () => {
+    expect(outputLines('rev')).toEqual(['rev: missing operand'])
+    expect(outputLines('rev --')).toEqual(['rev: missing operand'])
+    expect(outputLines('rev -n about.txt')).toEqual([
+      "rev: invalid option -- 'n'",
+    ])
+    expect(outputLines('rev -ba about.txt')).toEqual([
+      "rev: invalid option -- 'b'",
+    ])
+    expect(outputLines('rev about.txt -n')).toEqual([
+      "rev: invalid option -- 'n'",
+    ])
+    expect(outputLines('rev nope')).toEqual([
+      'rev: nope: No such file or directory',
+    ])
+    expect(outputLines('rev -- -n')).toEqual([
+      'rev: -n: No such file or directory',
+    ])
+    expect(outputLines('rev -- about.txt')).toEqual(outputLines('rev about.txt'))
+    expect(outputLines('rev projects')).toEqual([
+      'rev: projects: Is a directory',
+    ])
+    expect(outputLines('rev projects/')).toEqual([
+      'rev: projects/: Is a directory',
+    ])
+    expect(outputLines('rev about.txt/')).toEqual([
+      'rev: about.txt/: Not a directory',
+    ])
+    expect(outputLines('rev about.txt/extra')).toEqual([
+      'rev: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('REV')).toEqual(['command not found: REV'])
+    expect(cwdAfter('rev -n about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('rev -x about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('rev about.txt', 'amber')).toBeNull()
+    expect(outputLines('rev nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists rev in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'rev')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Reverse the characters in each line')
+    expect(outputLines('help')).toContain(
+      `${'rev'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man rev')
+    expect(page).toEqual(manCommand(['rev']))
+    expect(page).toContain('    rev — Reverse the characters in each line')
+    expect(page).toContain('    rev [file...]')
+    expect(page.join('\n')).toContain('characters reversed')
     expect(page.join('\n')).toContain('piped input')
     expect(page.join('\n')).not.toContain('coming soon')
   })

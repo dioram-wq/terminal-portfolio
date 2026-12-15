@@ -1214,4 +1214,35 @@ describe('Terminal', () => {
       'Number the lines of a file',
     )
   })
+
+  it('reverses each line with rev and restores a URL after a second rev', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'rev' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'rev ')
+
+    runCommand(input, 'echo hello | rev')
+    expect(screen.getByText('olleh')).toBeTruthy()
+
+    runCommand(input, 'rev about.txt')
+    expect(screen.getByRole('log').textContent).toContain(
+      [...about.name].reverse().join(''),
+    )
+
+    const project = projects.find((entry) => entry.name === 'terminal-portfolio')
+    expect(project).toBeTruthy()
+    runCommand(input, 'cat projects/terminal-portfolio.txt | rev | rev')
+    const link = screen.getByRole('link', { name: project?.url })
+    expect(link.getAttribute('href')).toBe(project?.url)
+    expect(link.getAttribute('target')).toBe('_blank')
+
+    runCommand(input, 'rev')
+    expect(screen.getByText('rev: missing operand')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Reverse the characters in each line',
+    )
+  })
 })
