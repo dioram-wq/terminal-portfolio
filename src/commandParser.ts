@@ -13,6 +13,7 @@ export const COMMANDS = [
   { name: 'sort', description: 'Sort lines of a file' },
   { name: 'uniq', description: 'Collapse adjacent duplicate lines' },
   { name: 'nl', description: 'Number the lines of a file' },
+  { name: 'rev', description: 'Reverse the characters in each line' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },

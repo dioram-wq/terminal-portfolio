@@ -14,6 +14,7 @@ import {
   sortLines,
   uniqLines,
   nlLines,
+  revLines,
   tailLines,
   treeLines,
   wcLines,
@@ -134,6 +135,10 @@ function runCommand(
   }
   if (name === 'nl') {
     const result = nlLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'rev') {
+    const result = revLines(args, cwd, input)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

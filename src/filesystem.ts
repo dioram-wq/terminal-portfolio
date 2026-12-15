@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'nl' | 'find',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'nl' | 'rev' | 'find',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -1184,6 +1184,75 @@ export function nlLines(
     }
     lines.push(...numberLines(found.node.lines, next))
     next += found.node.lines.length
+  }
+
+  return commandOutput(lines, ok)
+}
+
+// rev reverses the characters of each stored line cat would print. The order
+// of the lines stays the same. Several files are printed in that order. A
+// missing path or a directory is an error in that place. With no path, a
+// pipeline's printed lines are reversed.
+export function reverseLines(lines: readonly string[]): string[] {
+  return lines.map((line) => [...line].reverse().join(''))
+}
+
+function parseRevArgs(
+  args: readonly string[],
+): { ok: true; paths: string[] } | { ok: false; message: string } {
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (const arg of args) {
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      const flag = arg[1] ?? ''
+      return { ok: false, message: `rev: invalid option -- '${flag}'` }
+    }
+
+    paths.push(arg)
+  }
+
+  return { ok: true, paths }
+}
+
+export function revLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
+  const request = parseRevArgs(args)
+  if (!request.ok) {
+    return commandOutput([request.message], false)
+  }
+
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput(['rev: missing operand'], false)
+    }
+    return commandOutput(reverseLines(input))
+  }
+
+  const lines: string[] = []
+  let ok = true
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      ok = false
+      lines.push(pathError('rev', target, found.reason))
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      ok = false
+      lines.push(pathError('rev', target, 'directory'))
+      continue
+    }
+    lines.push(...reverseLines(found.node.lines))
   }
 
   return commandOutput(lines, ok)
