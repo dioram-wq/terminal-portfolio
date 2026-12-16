@@ -252,6 +252,38 @@ describe('completeCommand', () => {
     })
   })
 
+  it('completes date from the shared command list', () => {
+    expect(completeCommand('d')).toEqual({
+      line: 'date ',
+      matches: ['date'],
+    })
+
+    expect(completeCommand('da')).toEqual({
+      line: 'date ',
+      matches: ['date'],
+    })
+
+    expect(completeCommand('date')).toEqual({
+      line: 'date ',
+      matches: ['date'],
+    })
+
+    expect(completeCommand('date +%Y')).toEqual({
+      line: 'date +%Y',
+      matches: [],
+    })
+
+    expect(completeCommand('man d')).toEqual({
+      line: 'man date ',
+      matches: ['date'],
+    })
+
+    expect(completeCommand('man da')).toEqual({
+      line: 'man date ',
+      matches: ['date'],
+    })
+  })
+
   it('completes whoami and echo from the shared command list', () => {
     expect(completeCommand('who')).toEqual({
       line: 'whoami ',

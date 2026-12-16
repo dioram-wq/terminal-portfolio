@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
+import { defaultDateFormat, formatDate } from './date.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
 import {
@@ -3094,6 +3095,110 @@ describe('rev', () => {
     expect(page).toContain('    rev [file...]')
     expect(page.join('\n')).toContain('characters reversed')
     expect(page.join('\n')).toContain('piped input')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+function textsDuring(
+  format: string,
+  utc: boolean,
+  start: number,
+  end: number,
+): string[] {
+  const values = new Set<string>()
+  const from = Math.floor(start / 1000) * 1000
+  const to = Math.floor(end / 1000) * 1000
+  for (let time = from; time <= to; time += 1000) {
+    const formatted = formatDate(new Date(time), format, utc)
+    if (formatted.ok) {
+      values.add(formatted.text)
+    }
+  }
+  return [...values]
+}
+
+describe('date', () => {
+  it('prints the current local time and UTC with -u', () => {
+    const start = Date.now()
+    const local = outputLines('date')
+    const utc = outputLines('date -u')
+    const spaced = outputLines('  date   -u   +%Y-%m-%d %H:%M:%S  ')
+    const end = Date.now()
+
+    expect(runLine('date')[0]).toEqual({ kind: 'echo', line: 'date', cwd: '' })
+    expect(runLine('  date   -u   +%Y-%m-%d %H:%M:%S  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  date   -u   +%Y-%m-%d %H:%M:%S  ',
+      cwd: '',
+    })
+    expect(local).toHaveLength(1)
+    expect(utc).toHaveLength(1)
+    expect(spaced).toHaveLength(1)
+    expect(textsDuring(defaultDateFormat, false, start, end)).toContain(local[0])
+    expect(textsDuring(defaultDateFormat, true, start, end)).toContain(utc[0])
+    expect(utc[0]).toMatch(/^([A-Z][a-z]{2} ){2} ?\d{1,2} \d{2}:\d{2}:\d{2} UTC \d{4}$/)
+    expect(textsDuring('%Y-%m-%d %H:%M:%S', true, start, end)).toContain(spaced[0])
+    expect(outputLines('date +')).toEqual([''])
+    expect(outputLines('date -- +%Y').join('')).toMatch(/^\d{4}$/)
+    expect(outputLines('DATE')).toEqual(['command not found: DATE'])
+    expect(outputLines('date').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('date', 'projects')).toBe('projects')
+    expect(cwdAfter('date -u +%Y', 'projects')).toBe('projects')
+    expect(themeAfter('date', 'amber')).toBe('amber')
+    expect(themeAfter('date -u', 'mono')).toBe('mono')
+    expect(themeToStore('date', 'green')).toBeNull()
+    expect(themeToStore('date -u +%Y', 'amber')).toBeNull()
+  })
+
+  it('ignores a file and piped input, and stops the pipeline on an error', () => {
+    const start = Date.now()
+    const year = outputLines('echo hi | date -u +%Y')
+    const reversed = outputLines('date -u +%Y | rev')
+    const end = Date.now()
+    const years = textsDuring('%Y', true, start, end)
+
+    expect(years).toContain(year[0])
+    expect(year).not.toContain('hi')
+    expect(years.map((value) => [...value].reverse().join(''))).toContain(
+      reversed[0],
+    )
+    expect(outputLines('echo hi | date -u +%Y | wc -l')).toEqual(['1'])
+    expect(outputLines('date about.txt')).toEqual([
+      "date: extra operand 'about.txt'",
+    ])
+    expect(outputLines('date hello | wc -l')).toEqual([
+      "date: extra operand 'hello'",
+    ])
+    expect(outputLines('echo hi | date -x | wc -l')).toEqual([
+      "date: invalid option -- 'x'",
+    ])
+    expect(outputLines('date +%q')).toEqual(["date: invalid conversion '%q'"])
+    expect(outputLines('date +%Y%')).toEqual(["date: invalid conversion '%'"])
+    expect(cwdAfter('echo hi | date -u +%Y', 'projects')).toBe('projects')
+    expect(cwdAfter('date hello', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | date -u', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | date -u', 'amber')).toBeNull()
+    expect(outputLines('date hello').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists date in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'date')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print the current date and time')
+    expect(outputLines('help')).toContain(
+      `${'date'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man date')
+    expect(page).toEqual(manCommand(['date']))
+    expect(page).toContain('    date — Print the current date and time')
+    expect(page).toContain('    date [-u] [+format]')
+    expect(page.join('\n')).toContain('local date and time')
+    expect(page.join('\n')).toContain('does not read a file or a pipe')
     expect(page.join('\n')).not.toContain('coming soon')
   })
 })

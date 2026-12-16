@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { COMMANDS } from './commandParser.ts'
 import { about, projects, resume } from './content.ts'
+import { formatDate } from './date.ts'
 import './index.css'
 import { Terminal } from './Terminal.tsx'
 import { shellName, shellUser } from './runLine.ts'
@@ -632,6 +633,41 @@ describe('Terminal', () => {
     fireEvent.change(input, { target: { value: 'ec' } })
     fireEvent.keyDown(input, { key: 'Tab' })
     expect(input).toHaveProperty('value', 'echo ')
+  })
+
+  it('prints the date and completes the command name', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+    const start = Date.now()
+    runCommand(input, 'date -u +%Y-%m-%d')
+    runCommand(input, 'date -u +%Y %m')
+    const end = Date.now()
+
+    function candidates(format: string): string[] {
+      const values: string[] = []
+      const from = Math.floor(start / 1000) * 1000
+      const to = Math.floor(end / 1000) * 1000
+      for (let time = from; time <= to; time += 1000) {
+        const formatted = formatDate(new Date(time), format, true)
+        if (formatted.ok) {
+          values.push(formatted.text)
+        }
+      }
+      return values
+    }
+
+    const shown = outputTexts()
+    expect(candidates('%Y-%m-%d')).toContain(shown[0])
+    expect(candidates('%Y %m')).toContain(shown[1])
+
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent ?? '').toContain(
+      'Print the current date and time',
+    )
+
+    fireEvent.change(input, { target: { value: 'da' } })
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(input).toHaveProperty('value', 'date ')
   })
 
   it('leaves the draft alone while an IME composition is active', () => {
