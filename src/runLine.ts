@@ -1,4 +1,5 @@
 import { COMMANDS, parseCommand } from './commandParser.ts'
+import { dateLines } from './date.ts'
 import { manCommand } from './manual.ts'
 import {
   aboutText,
@@ -164,6 +165,10 @@ function runCommand(
   }
   if (name === 'echo') {
     return done([args.join(' ')], cwd, theme)
+  }
+  if (name === 'date') {
+    const result = dateLines(args)
+    return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'theme') {
     const next = themeCommand(args, theme)

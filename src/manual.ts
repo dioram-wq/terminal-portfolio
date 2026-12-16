@@ -161,6 +161,13 @@ const PAGES = {
       'With no arguments, print an empty line.',
     ],
   },
+  date: {
+    synopsis: 'date [-u] [+format]',
+    description: [
+      'Print the current local date and time. -u prints UTC. With no format the line is a weekday, month, day, time, zone, and year.',
+      'A format starts with + and later words belong to it. Conversions are %Y, %m, %d, %H, %M, %S, %a, %A, %b, %B, %e, %Z, and %%. An unknown flag or conversion, or an argument that is not a format, prints a shell error. date does not read a file or a pipe.',
+    ],
+  },
   theme: {
     synopsis: 'theme [green|amber|mono]',
     description: [
