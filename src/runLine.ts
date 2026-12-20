@@ -1,3 +1,4 @@
+import { calLines } from './cal.ts'
 import { COMMANDS, parseCommand } from './commandParser.ts'
 import { dateLines } from './date.ts'
 import { manCommand } from './manual.ts'
@@ -168,6 +169,10 @@ function runCommand(
   }
   if (name === 'date') {
     const result = dateLines(args)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'cal') {
+    const result = calLines(args)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'theme') {

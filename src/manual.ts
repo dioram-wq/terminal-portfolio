@@ -168,6 +168,13 @@ const PAGES = {
       'A format starts with + and later words belong to it. Conversions are %Y, %m, %d, %H, %M, %S, %a, %A, %b, %B, %e, %Z, and %%. An unknown flag or conversion, or an argument that is not a format, prints a shell error. date does not read a file or a pipe.',
     ],
   },
+  cal: {
+    synopsis: 'cal [month year]',
+    description: [
+      'Print a monthly calendar. With no arguments, print the current local month and year. With a month (1-12) and a year (1-9999), print that month.',
+      'The title is centered over Su Mo Tu We Th Fr Sa. Days are right-aligned in two columns and separated by spaces. An unknown flag, the wrong number of arguments, or a month or year that is not an integer in range prints a shell error. cal does not read a file or a pipe.',
+    ],
+  },
   theme: {
     synopsis: 'theme [green|amber|mono]',
     description: [

@@ -22,6 +22,7 @@ export const COMMANDS = [
   { name: 'whoami', description: 'Print the current user' },
   { name: 'echo', description: 'Print the arguments' },
   { name: 'date', description: 'Print the current date and time' },
+  { name: 'cal', description: 'Print a monthly calendar' },
   { name: 'theme', description: 'List or switch color themes' },
   { name: 'neofetch', description: 'Print a summary card' },
   { name: 'man', description: 'Show the manual for a command' },
