@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { COMMANDS } from './commandParser.ts'
 import { about, projects, resume } from './content.ts'
+import { calendarLines } from './cal.ts'
 import { formatDate } from './date.ts'
 import './index.css'
 import { Terminal } from './Terminal.tsx'
@@ -633,6 +634,26 @@ describe('Terminal', () => {
     fireEvent.change(input, { target: { value: 'ec' } })
     fireEvent.keyDown(input, { key: 'Tab' })
     expect(input).toHaveProperty('value', 'echo ')
+  })
+
+  it('prints a calendar and completes the command name', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    runCommand(input, 'cal 2 2024')
+    expect(outputTexts()).toEqual(calendarLines(2024, 2))
+
+    runCommand(input, 'cal 2 2024 | head -n 3')
+    expect(outputTexts().slice(-3)).toEqual(calendarLines(2024, 2).slice(0, 3))
+
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent ?? '').toContain(
+      'Print a monthly calendar',
+    )
+
+    fireEvent.change(input, { target: { value: 'cal' } })
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(input).toHaveProperty('value', 'cal ')
   })
 
   it('prints the date and completes the command name', () => {

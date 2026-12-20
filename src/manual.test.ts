@@ -36,6 +36,7 @@ describe('manCommand', () => {
     expect(manCommand(['nl'])).toContain('    nl [file...]')
     expect(manCommand(['rev'])).toContain('    rev [file...]')
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
+    expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(
       '    man — Show the manual for a command',
     )

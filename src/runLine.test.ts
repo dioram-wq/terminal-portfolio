@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
+import { calendarLines } from './cal.ts'
 import { defaultDateFormat, formatDate } from './date.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
@@ -3116,6 +3117,104 @@ function textsDuring(
   }
   return [...values]
 }
+
+describe('cal', () => {
+  it('prints the current local month and a chosen month', () => {
+    const start = new Date()
+    const local = outputLines('cal')
+    const spaced = outputLines('  cal   2   2024  ')
+    const end = new Date()
+
+    expect(runLine('cal')[0]).toEqual({ kind: 'echo', line: 'cal', cwd: '' })
+    expect(runLine('  cal   2   2024  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  cal   2   2024  ',
+      cwd: '',
+    })
+    const months = [start, end].map((now) =>
+      calendarLines(now.getFullYear(), now.getMonth() + 1),
+    )
+    expect(months).toContainEqual(local)
+    expect(spaced).toEqual(calendarLines(2024, 2))
+    expect(outputLines('cal 12 9999')[0]).toBe('   December 9999')
+    expect(outputLines('cal 2 1900')).toEqual(calendarLines(1900, 2))
+    expect(outputLines('cal 2 2000')).toEqual(calendarLines(2000, 2))
+    expect(outputLines('CAL')).toEqual(['command not found: CAL'])
+    expect(outputLines('cal').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('cal', 'projects')).toBe('projects')
+    expect(cwdAfter('cal 2 2024', 'projects')).toBe('projects')
+    expect(themeAfter('cal', 'amber')).toBe('amber')
+    expect(themeAfter('cal 2 2024', 'mono')).toBe('mono')
+    expect(themeToStore('cal', 'green')).toBeNull()
+    expect(themeToStore('cal 2 2024', 'amber')).toBeNull()
+  })
+
+  it('feeds calendar lines to the next stage and stops the pipeline on an error', () => {
+    const start = new Date()
+    const head = outputLines('cal | head -n 3')
+    const echoed = outputLines('echo hi | cal 2 2024')
+    const end = new Date()
+    const february = calendarLines(2024, 2)
+    const heads = [start, end].map((now) =>
+      calendarLines(now.getFullYear(), now.getMonth() + 1).slice(0, 3),
+    )
+
+    expect(heads).toContainEqual(head)
+    expect(echoed).toEqual(february)
+    expect(echoed).not.toContain('hi')
+    expect(outputLines('cal 2 2024 | head -n 3')).toEqual(february.slice(0, 3))
+    expect(outputLines('cal 2 2024 | wc -l')).toEqual([String(february.length)])
+    expect(outputLines('echo hi | cal 2 2024 | wc -l')).toEqual([
+      String(february.length),
+    ])
+    expect(outputLines('cal about.txt')).toEqual([
+      'cal: usage: cal [month year]',
+    ])
+    expect(outputLines('cal 2')).toEqual(['cal: usage: cal [month year]'])
+    expect(outputLines('cal 2 | head -n 3')).toEqual([
+      'cal: usage: cal [month year]',
+    ])
+    expect(outputLines('cal 2 2024 extra')).toEqual(['cal: too many arguments'])
+    expect(outputLines('cal 2 2024 extra | wc -l')).toEqual([
+      'cal: too many arguments',
+    ])
+    expect(outputLines('cal 13 2024')).toEqual(["cal: invalid month: '13'"])
+    expect(outputLines('cal 2 0')).toEqual(["cal: invalid year: '0'"])
+    expect(outputLines('cal foo 2024')).toEqual(["cal: invalid month: 'foo'"])
+    expect(outputLines('echo hi | cal -x | wc -l')).toEqual([
+      "cal: invalid option -- 'x'",
+    ])
+    expect(outputLines('cal 2 2024 | rev')[0]).toBe(
+      [...(february[0] ?? '')].reverse().join(''),
+    )
+    expect(cwdAfter('echo hi | cal 2 2024', 'projects')).toBe('projects')
+    expect(cwdAfter('cal 2', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | cal 2 2024', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | cal 2 2024', 'amber')).toBeNull()
+    expect(outputLines('cal 2').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists cal in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'cal')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print a monthly calendar')
+    expect(outputLines('help')).toContain(
+      `${'cal'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man cal')
+    expect(page).toEqual(manCommand(['cal']))
+    expect(page).toContain('    cal — Print a monthly calendar')
+    expect(page).toContain('    cal [month year]')
+    expect(page.join('\n')).toContain('current local month')
+    expect(page.join('\n')).toContain('does not read a file or a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
 
 describe('date', () => {
   it('prints the current local time and UTC with -u', () => {

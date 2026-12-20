@@ -52,7 +52,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('c')).toEqual({
       line: 'c',
-      matches: ['clear', 'cat', 'cd'],
+      matches: ['clear', 'cat', 'cd', 'cal'],
     })
   })
 
@@ -220,7 +220,7 @@ describe('completeCommand', () => {
     expect(completeCommand('man c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
       {
         line: 'man c',
-        matches: ['clear', 'cat', 'cd'],
+        matches: ['clear', 'cat', 'cd', 'cal'],
       },
     )
 
@@ -249,6 +249,33 @@ describe('completeCommand', () => {
     expect(completeCommand('neofetch extra')).toEqual({
       line: 'neofetch extra',
       matches: [],
+    })
+  })
+
+  it('completes cal from the shared command list', () => {
+    expect(completeCommand('cal')).toEqual({
+      line: 'cal ',
+      matches: ['cal'],
+    })
+
+    expect(completeCommand('ca')).toEqual({
+      line: 'ca',
+      matches: ['cat', 'cal'],
+    })
+
+    expect(completeCommand('cal 2 2024')).toEqual({
+      line: 'cal 2 2024',
+      matches: [],
+    })
+
+    expect(completeCommand('man cal')).toEqual({
+      line: 'man cal ',
+      matches: ['cal'],
+    })
+
+    expect(completeCommand('man ca')).toEqual({
+      line: 'man ca',
+      matches: ['cat', 'cal'],
     })
   })
 
