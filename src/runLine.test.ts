@@ -8,6 +8,7 @@ import {
   collapseAdjacentLines,
   nlNumberWidth,
   numberLines,
+  reverseLineOrder,
   reverseLines,
 } from './filesystem.ts'
 import { pipelineSyntaxError } from './pipeline.ts'
@@ -3095,6 +3096,200 @@ describe('rev', () => {
     expect(page).toContain('    rev — Reverse the characters in each line')
     expect(page).toContain('    rev [file...]')
     expect(page.join('\n')).toContain('characters reversed')
+    expect(page.join('\n')).toContain('piped input')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('tac', () => {
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  it('prints the lines of a file in reverse order and keeps each line', () => {
+    const original = ['ab', '  a', 'a  ']
+    expect(reverseLineOrder([])).toEqual([])
+    expect(reverseLineOrder([''])).toEqual([''])
+    expect(reverseLineOrder(original)).toEqual(['a  ', '  a', 'ab'])
+    expect(original).toEqual(['ab', '  a', 'a  '])
+    expect(reverseLineOrder(['café', 'a😀b'])).toEqual(['a😀b', 'café'])
+    expect(reverseLineOrder(reverseLineOrder(['hello world']))).toEqual([
+      'hello world',
+    ])
+
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('tac about.txt')).toEqual(reverseLineOrder(aboutText))
+    expect(outputLines('tac about.txt')[0]).toBe(about.focus)
+    expect(outputLines('tac about.txt').at(-1)).toBe(about.name)
+    expect(outputLines('tac about.txt')).toContain(about.name)
+    expect(outputLines('tac   about.txt')[0]).toBe(about.focus)
+    expect(runLine('  tac   about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  tac   about.txt  ',
+      cwd: '',
+    })
+    expect(outputLines('tac about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('tac about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('tac about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('tac resume.txt', 'mono')).toBeNull()
+
+    const resumeText = outputLines('cat resume.txt')
+    const blank = resumeText.findIndex((line) => line === '')
+    const indented = resumeText.find(
+      (line) => line.startsWith('  ') && line.trim() !== '',
+    )
+    expect(blank).toBeGreaterThan(0)
+    expect(indented?.startsWith('  ')).toBe(true)
+    expect(outputLines('tac resume.txt')).toEqual(reverseLineOrder(resumeText))
+    expect(outputLines('tac resume.txt')[resumeText.length - 1 - blank]).toBe(
+      '',
+    )
+    expect(outputLines('tac resume.txt')).toContain(indented)
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`tac ${path}`)).toEqual(reverseLineOrder(text))
+      expect(outputLines(`tac ${path} | tac`)).toEqual(text)
+    }
+  })
+
+  it('prints several files in order, each reversed, and keeps going after a bad path', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+
+    expect(outputLines('tac about.txt resume.txt')).toEqual([
+      ...reverseLineOrder(aboutText),
+      ...reverseLineOrder(resumeText),
+    ])
+    expect(outputLines('tac about.txt resume.txt')).not.toEqual(
+      reverseLineOrder([...aboutText, ...resumeText]),
+    )
+    expect(outputLines('tac resume.txt about.txt')).toEqual([
+      ...reverseLineOrder(resumeText),
+      ...reverseLineOrder(aboutText),
+    ])
+    expect(outputLines('tac about.txt projects resume.txt')).toEqual([
+      ...reverseLineOrder(aboutText),
+      'tac: projects: Is a directory',
+      ...reverseLineOrder(resumeText),
+    ])
+    expect(outputLines('tac nope about.txt')).toEqual([
+      'tac: nope: No such file or directory',
+      ...reverseLineOrder(aboutText),
+    ])
+    expect(outputLines('  tac   about.txt   resume.txt  ')).toEqual(
+      outputLines('tac about.txt resume.txt'),
+    )
+  })
+
+  it('resolves a path from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('tac ../about.txt', 'projects')).toEqual(
+      reverseLineOrder(aboutText),
+    )
+    expect(outputLines('tac ~/about.txt')).toEqual(reverseLineOrder(aboutText))
+    expect(outputLines('tac /about.txt', 'projects')).toEqual(
+      reverseLineOrder(aboutText),
+    )
+    expect(outputLines('tac projects/../about.txt')).toEqual(
+      reverseLineOrder(aboutText),
+    )
+    expect(outputLines('tac ~/resume.txt', 'projects')).toEqual(
+      reverseLineOrder(outputLines('cat resume.txt')),
+    )
+    expect(outputLines('tac about.txt', 'projects')).toEqual([
+      'tac: about.txt: No such file or directory',
+    ])
+    expect(cwdAfter('tac ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('tac nope', 'projects')).toBe('projects')
+  })
+
+  it('reverses piped input when no path is given', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('cat about.txt | tac')).toEqual(
+      reverseLineOrder(aboutText),
+    )
+    expect(outputLines('cat about.txt | tac | tac')).toEqual(aboutText)
+    expect(outputLines('echo hello | tac')).toEqual(['hello'])
+    expect(outputLines('echo hello world | tac')).toEqual(['hello world'])
+    expect(outputLines('echo | tac')).toEqual([''])
+    expect(outputLines('ls | tac')).toEqual(reverseLineOrder(outputLines('ls')))
+    expect(outputLines('grep nope about.txt | tac')).toEqual([])
+    expect(outputLines('echo nope | tac about.txt')).toEqual(
+      outputLines('tac about.txt'),
+    )
+    expect(outputLines('tac about.txt projects | wc -l')).toEqual([
+      ...reverseLineOrder(aboutText),
+      'tac: projects: Is a directory',
+    ])
+    expect(outputLines('tac nope | wc -l')).toEqual([
+      'tac: nope: No such file or directory',
+    ])
+    expect(outputLines('cat about.txt | tac -x')).toEqual([
+      "tac: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('cat about.txt | tac', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | tac', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | tac', 'amber')).toBeNull()
+  })
+
+  it('reports a missing path, a directory, and a bad option', () => {
+    expect(outputLines('tac')).toEqual(['tac: missing operand'])
+    expect(outputLines('tac --')).toEqual(['tac: missing operand'])
+    expect(outputLines('tac -n about.txt')).toEqual([
+      "tac: invalid option -- 'n'",
+    ])
+    expect(outputLines('tac -ba about.txt')).toEqual([
+      "tac: invalid option -- 'b'",
+    ])
+    expect(outputLines('tac about.txt -n')).toEqual([
+      "tac: invalid option -- 'n'",
+    ])
+    expect(outputLines('tac nope')).toEqual([
+      'tac: nope: No such file or directory',
+    ])
+    expect(outputLines('tac -- -n')).toEqual([
+      'tac: -n: No such file or directory',
+    ])
+    expect(outputLines('tac -- about.txt')).toEqual(outputLines('tac about.txt'))
+    expect(outputLines('tac projects')).toEqual([
+      'tac: projects: Is a directory',
+    ])
+    expect(outputLines('tac projects/')).toEqual([
+      'tac: projects/: Is a directory',
+    ])
+    expect(outputLines('tac about.txt/')).toEqual([
+      'tac: about.txt/: Not a directory',
+    ])
+    expect(outputLines('tac about.txt/extra')).toEqual([
+      'tac: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('TAC')).toEqual(['command not found: TAC'])
+    expect(cwdAfter('tac -n about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('tac -x about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('tac about.txt', 'amber')).toBeNull()
+    expect(outputLines('tac nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists tac in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'tac')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Reverse the order of the lines')
+    expect(outputLines('help')).toContain(
+      `${'tac'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man tac')
+    expect(page).toEqual(manCommand(['tac']))
+    expect(page).toContain('    tac — Reverse the order of the lines')
+    expect(page).toContain('    tac [file...]')
+    expect(page.join('\n')).toContain('last line first')
     expect(page.join('\n')).toContain('piped input')
     expect(page.join('\n')).not.toContain('coming soon')
   })

@@ -152,7 +152,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('t')).toEqual({
       line: 't',
-      matches: ['tail', 'tree', 'theme'],
+      matches: ['tail', 'tac', 'tree', 'theme'],
     })
   })
 
@@ -740,8 +740,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('ta')).toEqual({
-      line: 'tail ',
-      matches: ['tail'],
+      line: 'ta',
+      matches: ['tail', 'tac'],
     })
 
     expect(completeCommand('h')).toEqual({
@@ -751,7 +751,7 @@ describe('path completion', () => {
 
     expect(completeCommand('t')).toEqual({
       line: 't',
-      matches: ['tail', 'tree', 'theme'],
+      matches: ['tail', 'tac', 'tree', 'theme'],
     })
 
     expect(completeCommand('head ab')).toEqual({
@@ -814,8 +814,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('man ta')).toEqual({
-      line: 'man tail ',
-      matches: ['tail'],
+      line: 'man ta',
+      matches: ['tail', 'tac'],
     })
 
     expect(completeCommand('man h')).toEqual({
@@ -1201,6 +1201,67 @@ describe('path completion', () => {
     expect(completeCommand('man r')).toEqual({
       line: 'man re',
       matches: ['resume', 'rev'],
+    })
+  })
+
+  it('completes tac and its path argument', () => {
+    expect(completeCommand('tac')).toEqual({
+      line: 'tac ',
+      matches: ['tac'],
+    })
+
+    expect(completeCommand('tac ab')).toEqual({
+      line: 'tac about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('tac pro')).toEqual({
+      line: 'tac projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('tac ')).toEqual({
+      line: 'tac ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('tac projects/c')).toEqual({
+      line: 'tac projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(completeCommand('tac c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
+      {
+        line: 'tac code-racer.txt',
+        matches: ['code-racer.txt'],
+      },
+    )
+
+    expect(
+      completeCommand('tac ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'tac ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('tac ~/ab')).toEqual({
+      line: 'tac ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('tac zz')).toEqual({
+      line: 'tac zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man tac')).toEqual({
+      line: 'man tac ',
+      matches: ['tac'],
+    })
+
+    expect(completeCommand('man t')).toEqual({
+      line: 'man t',
+      matches: ['tail', 'tac', 'tree', 'theme'],
     })
   })
 

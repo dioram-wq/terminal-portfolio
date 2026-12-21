@@ -1302,4 +1302,37 @@ describe('Terminal', () => {
       'Reverse the characters in each line',
     )
   })
+
+  it('reverses line order with tac and leaves each line intact', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'tac' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'tac ')
+
+    runCommand(input, 'echo hello | tac')
+    expect(screen.getByText('hello')).toBeTruthy()
+
+    runCommand(input, 'tac about.txt')
+    const log = screen.getByRole('log').textContent ?? ''
+    const focusAt = log.lastIndexOf(about.focus)
+    const nameAt = log.lastIndexOf(about.name)
+    expect(focusAt).toBeGreaterThanOrEqual(0)
+    expect(nameAt).toBeGreaterThan(focusAt)
+
+    const project = projects.find((entry) => entry.name === 'terminal-portfolio')
+    expect(project).toBeTruthy()
+    runCommand(input, 'tac projects/terminal-portfolio.txt')
+    const link = screen.getByRole('link', { name: project?.url })
+    expect(link.getAttribute('href')).toBe(project?.url)
+    expect(link.getAttribute('target')).toBe('_blank')
+
+    runCommand(input, 'tac')
+    expect(screen.getByText('tac: missing operand')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Reverse the order of the lines',
+    )
+  })
 })
