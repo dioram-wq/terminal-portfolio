@@ -15,6 +15,7 @@ export const COMMANDS = [
   { name: 'nl', description: 'Number the lines of a file' },
   { name: 'rev', description: 'Reverse the characters in each line' },
   { name: 'tac', description: 'Reverse the order of the lines' },
+  { name: 'cut', description: 'Select characters or fields from each line' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },

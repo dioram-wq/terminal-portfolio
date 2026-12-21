@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'nl' | 'rev' | 'tac' | 'find',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'nl' | 'rev' | 'tac' | 'cut' | 'find',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -1322,6 +1322,340 @@ export function tacLines(
       continue
     }
     lines.push(...reverseLineOrder(found.node.lines))
+  }
+
+  return commandOutput(lines, ok)
+}
+
+// cut selects characters (-c) or fields (-f) from each stored line cat would
+// print. LIST is 1-based: N, N-M, N-, or -M, joined by commas. Overlaps are
+// written once, from left to right. -d is one character and the default is a
+// tab; it applies only to fields. A line that does not contain the delimiter
+// is printed whole, and -s skips that line. A missing path or a directory is
+// an error in that place. With no path, a pipeline's printed lines are cut.
+export type CutSpan = {
+  start: number
+  end: number | null
+}
+
+export function parseCutList(
+  list: string,
+): { ok: true; spans: CutSpan[] } | { ok: false; token: string } {
+  if (list === '') {
+    return { ok: false, token: list }
+  }
+
+  const spans: CutSpan[] = []
+  for (const part of list.split(',')) {
+    if (part === '') {
+      return { ok: false, token: list }
+    }
+    const span = parseCutSpan(part)
+    if (span === null) {
+      return { ok: false, token: part }
+    }
+    spans.push(span)
+  }
+  return { ok: true, spans }
+}
+
+function parseCutIndex(text: string): number | null {
+  if (!/^\d+$/.test(text)) {
+    return null
+  }
+  const value = Number(text)
+  if (!Number.isSafeInteger(value) || value < 1) {
+    return null
+  }
+  return value
+}
+
+// -M is 1 through M. N- runs through the end. N-M is inclusive, and M < N is
+// a decreasing range. 0 and a non-integer are rejected.
+function parseCutSpan(part: string): CutSpan | null {
+  const closed = /^(\d+)-(\d+)$/.exec(part)
+  if (closed) {
+    const start = parseCutIndex(closed[1] ?? '')
+    const end = parseCutIndex(closed[2] ?? '')
+    if (start === null || end === null || start > end) {
+      return null
+    }
+    return { start, end }
+  }
+
+  const openEnd = /^(\d+)-$/.exec(part)
+  if (openEnd) {
+    const start = parseCutIndex(openEnd[1] ?? '')
+    if (start === null) {
+      return null
+    }
+    return { start, end: null }
+  }
+
+  const openStart = /^-(\d+)$/.exec(part)
+  if (openStart) {
+    const end = parseCutIndex(openStart[1] ?? '')
+    if (end === null) {
+      return null
+    }
+    return { start: 1, end }
+  }
+
+  const single = /^(\d+)$/.exec(part)
+  if (single) {
+    const index = parseCutIndex(single[1] ?? '')
+    if (index === null) {
+      return null
+    }
+    return { start: index, end: index }
+  }
+
+  return null
+}
+
+function indexesIn(length: number, spans: readonly CutSpan[]): number[] {
+  const chosen: boolean[] = []
+  for (const span of spans) {
+    if (span.start > length) {
+      continue
+    }
+    const last = span.end === null ? length : Math.min(span.end, length)
+    for (let index = span.start; index <= last; index += 1) {
+      chosen[index] = true
+    }
+  }
+
+  const indexes: number[] = []
+  for (let index = 1; index <= length; index += 1) {
+    if (chosen[index]) {
+      indexes.push(index)
+    }
+  }
+  return indexes
+}
+
+export function cutCharacters(line: string, spans: readonly CutSpan[]): string {
+  const chars = [...line]
+  return indexesIn(chars.length, spans)
+    .map((index) => chars[index - 1] ?? '')
+    .join('')
+}
+
+function splitFields(line: string, delimiter: string): string[] {
+  if (delimiter === '') {
+    return [line]
+  }
+  const fields: string[] = []
+  let start = 0
+  let found = line.indexOf(delimiter)
+  while (found !== -1) {
+    fields.push(line.slice(start, found))
+    start = found + delimiter.length
+    found = line.indexOf(delimiter, start)
+  }
+  fields.push(line.slice(start))
+  return fields
+}
+
+export function cutFields(
+  line: string,
+  spans: readonly CutSpan[],
+  delimiter: string,
+  suppress = false,
+): string | null {
+  if (!line.includes(delimiter)) {
+    return suppress ? null : line
+  }
+  const fields = splitFields(line, delimiter)
+  return indexesIn(fields.length, spans)
+    .map((index) => fields[index - 1] ?? '')
+    .join(delimiter)
+}
+
+function parseCutArgs(
+  args: readonly string[],
+):
+  | {
+      ok: true
+      mode: 'characters' | 'fields'
+      spans: CutSpan[]
+      delimiter: string
+      suppress: boolean
+      paths: string[]
+    }
+  | { ok: false; message: string } {
+  let mode: 'characters' | 'fields' | null = null
+  let list: string | null = null
+  let delimiter: string | null = null
+  let suppress = false
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? ''
+
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      let cursor = 1
+      while (cursor < arg.length) {
+        const flag = arg[cursor] ?? ''
+        if (flag === 's') {
+          suppress = true
+          cursor += 1
+          continue
+        }
+
+        if (flag !== 'c' && flag !== 'f' && flag !== 'd') {
+          return { ok: false, message: `cut: invalid option -- '${flag}'` }
+        }
+
+        const inline = arg.slice(cursor + 1)
+        let value: string
+        if (inline !== '') {
+          value = inline
+          cursor = arg.length
+        } else {
+          const next = args[index + 1]
+          if (next === undefined) {
+            return {
+              ok: false,
+              message: `cut: option requires an argument -- '${flag}'`,
+            }
+          }
+          value = next
+          index += 1
+          cursor = arg.length
+        }
+
+        if (flag === 'd') {
+          if ([...value].length !== 1) {
+            return {
+              ok: false,
+              message: 'cut: delimiter must be a single character',
+            }
+          }
+          delimiter = value
+          continue
+        }
+
+        const nextMode = flag === 'c' ? 'characters' : 'fields'
+        if (mode !== null && mode !== nextMode) {
+          return { ok: false, message: 'cut: only one list may be specified' }
+        }
+        mode = nextMode
+        list = value
+      }
+      continue
+    }
+
+    paths.push(arg)
+  }
+
+  if (delimiter !== null && mode !== 'fields') {
+    return {
+      ok: false,
+      message: 'cut: delimiter may only be used with fields',
+    }
+  }
+  if (suppress && mode !== 'fields') {
+    return { ok: false, message: 'cut: -s may only be used with fields' }
+  }
+  if (mode === null || list === null) {
+    return {
+      ok: false,
+      message: 'cut: you must specify a list of characters or fields',
+    }
+  }
+
+  const parsed = parseCutList(list)
+  if (!parsed.ok) {
+    return { ok: false, message: `cut: invalid range: '${parsed.token}'` }
+  }
+
+  return {
+    ok: true,
+    mode,
+    spans: parsed.spans,
+    delimiter: delimiter ?? '\t',
+    suppress,
+    paths,
+  }
+}
+
+function cutText(
+  lines: readonly string[],
+  mode: 'characters' | 'fields',
+  spans: readonly CutSpan[],
+  delimiter: string,
+  suppress: boolean,
+): string[] {
+  if (mode === 'characters') {
+    return lines.map((line) => cutCharacters(line, spans))
+  }
+
+  const cut: string[] = []
+  for (const line of lines) {
+    const fields = cutFields(line, spans, delimiter, suppress)
+    if (fields !== null) {
+      cut.push(fields)
+    }
+  }
+  return cut
+}
+
+export function cutLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
+  const request = parseCutArgs(args)
+  if (!request.ok) {
+    return commandOutput([request.message], false)
+  }
+
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput(['cut: missing operand'], false)
+    }
+    return commandOutput(
+      cutText(
+        input,
+        request.mode,
+        request.spans,
+        request.delimiter,
+        request.suppress,
+      ),
+    )
+  }
+
+  const lines: string[] = []
+  let ok = true
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      ok = false
+      lines.push(pathError('cut', target, found.reason))
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      ok = false
+      lines.push(pathError('cut', target, 'directory'))
+      continue
+    }
+    lines.push(
+      ...cutText(
+        found.node.lines,
+        request.mode,
+        request.spans,
+        request.delimiter,
+        request.suppress,
+      ),
+    )
   }
 
   return commandOutput(lines, ok)

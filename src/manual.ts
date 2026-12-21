@@ -122,6 +122,13 @@ const PAGES = {
       'A path resolves from the current directory. A missing path, a directory, or an unknown flag prints a shell error. With no file, read piped input.',
     ],
   },
+  cut: {
+    synopsis: 'cut {-c LIST | -f LIST} [-d DELIM] [-s] [file...]',
+    description: [
+      'Select characters with -c or fields with -f. LIST is 1-based: a number, a comma-separated list, or a range (2-4, 2-, -3). Each selected item is printed once, from left to right.',
+      '-d sets the field delimiter to one character (default tab). A line with no delimiter is printed whole, and -s skips it. -c and -f cannot be combined, and -d only applies to fields. A missing path, a directory, or a bad list prints a shell error. With no file, read piped input.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [
