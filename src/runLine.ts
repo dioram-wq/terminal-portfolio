@@ -17,6 +17,7 @@ import {
   uniqLines,
   nlLines,
   revLines,
+  tacLines,
   tailLines,
   treeLines,
   wcLines,
@@ -141,6 +142,10 @@ function runCommand(
   }
   if (name === 'rev') {
     const result = revLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'tac') {
+    const result = tacLines(args, cwd, input)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

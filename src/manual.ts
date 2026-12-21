@@ -115,6 +115,13 @@ const PAGES = {
       'A path resolves from the current directory. A missing path, a directory, or an unknown flag prints a shell error. With no file, read piped input.',
     ],
   },
+  tac: {
+    synopsis: 'tac [file...]',
+    description: [
+      'Print the lines of a file in reverse order, last line first. The characters of each line stay the same, and several files are printed in order.',
+      'A path resolves from the current directory. A missing path, a directory, or an unknown flag prints a shell error. With no file, read piped input.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [

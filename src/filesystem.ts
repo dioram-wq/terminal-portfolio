@@ -205,7 +205,7 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'nl' | 'rev' | 'find',
+  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'nl' | 'rev' | 'tac' | 'find',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -1253,6 +1253,75 @@ export function revLines(
       continue
     }
     lines.push(...reverseLines(found.node.lines))
+  }
+
+  return commandOutput(lines, ok)
+}
+
+// tac prints the stored lines cat would print, last line first. The characters
+// of each line stay the same. Several files are printed in that order, each
+// one reversed on its own. A missing path or a directory is an error in that
+// place. With no path, a pipeline's printed lines are reversed.
+export function reverseLineOrder(lines: readonly string[]): string[] {
+  return [...lines].reverse()
+}
+
+function parseTacArgs(
+  args: readonly string[],
+): { ok: true; paths: string[] } | { ok: false; message: string } {
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (const arg of args) {
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      const flag = arg[1] ?? ''
+      return { ok: false, message: `tac: invalid option -- '${flag}'` }
+    }
+
+    paths.push(arg)
+  }
+
+  return { ok: true, paths }
+}
+
+export function tacLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
+  const request = parseTacArgs(args)
+  if (!request.ok) {
+    return commandOutput([request.message], false)
+  }
+
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput(['tac: missing operand'], false)
+    }
+    return commandOutput(reverseLineOrder(input))
+  }
+
+  const lines: string[] = []
+  let ok = true
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      ok = false
+      lines.push(pathError('tac', target, found.reason))
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      ok = false
+      lines.push(pathError('tac', target, 'directory'))
+      continue
+    }
+    lines.push(...reverseLineOrder(found.node.lines))
   }
 
   return commandOutput(lines, ok)
