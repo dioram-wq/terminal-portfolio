@@ -6,10 +6,14 @@ import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
 import {
   collapseAdjacentLines,
+  cutCharacters,
+  cutFields,
   nlNumberWidth,
   numberLines,
+  parseCutList,
   reverseLineOrder,
   reverseLines,
+  type CutSpan,
 } from './filesystem.ts'
 import { pipelineSyntaxError } from './pipeline.ts'
 import { neofetchCard } from './neofetch.ts'
@@ -3295,6 +3299,485 @@ describe('tac', () => {
   })
 })
 
+function cutSpans(list: string): CutSpan[] {
+  const parsed = parseCutList(list)
+  if (!parsed.ok) {
+    throw new Error(`invalid list ${list}`)
+  }
+  return parsed.spans
+}
+
+function charactersOf(lines: readonly string[], list: string): string[] {
+  const spans = cutSpans(list)
+  return lines.map((line) => cutCharacters(line, spans))
+}
+
+function fieldsOf(
+  lines: readonly string[],
+  list: string,
+  delimiter: string,
+  suppress = false,
+): string[] {
+  const spans = cutSpans(list)
+  const cut: string[] = []
+  for (const line of lines) {
+    const fields = cutFields(line, spans, delimiter, suppress)
+    if (fields !== null) {
+      cut.push(fields)
+    }
+  }
+  return cut
+}
+
+describe('cut', () => {
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  it('parses 1-based lists and rejects zero, reversed, and non-integer ranges', () => {
+    expect(parseCutList('2')).toEqual({
+      ok: true,
+      spans: [{ start: 2, end: 2 }],
+    })
+    expect(parseCutList('1,3')).toEqual({
+      ok: true,
+      spans: [
+        { start: 1, end: 1 },
+        { start: 3, end: 3 },
+      ],
+    })
+    expect(parseCutList('2-4')).toEqual({
+      ok: true,
+      spans: [{ start: 2, end: 4 }],
+    })
+    expect(parseCutList('2-')).toEqual({
+      ok: true,
+      spans: [{ start: 2, end: null }],
+    })
+    expect(parseCutList('-3')).toEqual({
+      ok: true,
+      spans: [{ start: 1, end: 3 }],
+    })
+    expect(parseCutList('01')).toEqual({
+      ok: true,
+      spans: [{ start: 1, end: 1 }],
+    })
+    expect(parseCutList('2-2')).toEqual({
+      ok: true,
+      spans: [{ start: 2, end: 2 }],
+    })
+    expect(parseCutList('1,3-5,8-')).toEqual({
+      ok: true,
+      spans: [
+        { start: 1, end: 1 },
+        { start: 3, end: 5 },
+        { start: 8, end: null },
+      ],
+    })
+    expect(parseCutList('9007199254740991').ok).toBe(true)
+
+    expect(parseCutList('0')).toEqual({ ok: false, token: '0' })
+    expect(parseCutList('00')).toEqual({ ok: false, token: '00' })
+    expect(parseCutList('0-2')).toEqual({ ok: false, token: '0-2' })
+    expect(parseCutList('-0')).toEqual({ ok: false, token: '-0' })
+    expect(parseCutList('2-0')).toEqual({ ok: false, token: '2-0' })
+    expect(parseCutList('4-2')).toEqual({ ok: false, token: '4-2' })
+    expect(parseCutList('a')).toEqual({ ok: false, token: 'a' })
+    expect(parseCutList('1.5')).toEqual({ ok: false, token: '1.5' })
+    expect(parseCutList('1a')).toEqual({ ok: false, token: '1a' })
+    expect(parseCutList('-')).toEqual({ ok: false, token: '-' })
+    expect(parseCutList('2-4-6')).toEqual({ ok: false, token: '2-4-6' })
+    expect(parseCutList('--1')).toEqual({ ok: false, token: '--1' })
+    expect(parseCutList('1,')).toEqual({ ok: false, token: '1,' })
+    expect(parseCutList(',1')).toEqual({ ok: false, token: ',1' })
+    expect(parseCutList('1,,2')).toEqual({ ok: false, token: '1,,2' })
+    expect(parseCutList('')).toEqual({ ok: false, token: '' })
+    expect(parseCutList('1,0')).toEqual({ ok: false, token: '0' })
+    expect(parseCutList('1,4-2')).toEqual({ ok: false, token: '4-2' })
+    expect(parseCutList('9007199254740993')).toEqual({
+      ok: false,
+      token: '9007199254740993',
+    })
+  })
+
+  it('selects characters once, from left to right', () => {
+    expect(cutCharacters('abcd', cutSpans('2'))).toBe('b')
+    expect(cutCharacters('abcd', cutSpans('1,3'))).toBe('ac')
+    expect(cutCharacters('abcd', cutSpans('3,1'))).toBe('ac')
+    expect(cutCharacters('abcd', cutSpans('2-4'))).toBe('bcd')
+    expect(cutCharacters('abcd', cutSpans('2-'))).toBe('bcd')
+    expect(cutCharacters('abcd', cutSpans('-3'))).toBe('abc')
+    expect(cutCharacters('abcd', cutSpans('1-3,2-4'))).toBe('abcd')
+    expect(cutCharacters('abcd', cutSpans('4,4,2'))).toBe('bd')
+    expect(cutCharacters('abcd', cutSpans('5'))).toBe('')
+    expect(cutCharacters('abcd', cutSpans('5-'))).toBe('')
+    expect(cutCharacters('abcd', cutSpans('5-7'))).toBe('')
+    expect(cutCharacters('', cutSpans('1-'))).toBe('')
+    expect(cutCharacters('ab', cutSpans('01'))).toBe('a')
+    expect(cutCharacters('café', cutSpans('4'))).toBe('é')
+    expect(cutCharacters('café', cutSpans('1-3'))).toBe('caf')
+    expect(cutCharacters('a😀b', cutSpans('2'))).toBe('😀')
+    expect(cutCharacters('a😀b', cutSpans('1,3'))).toBe('ab')
+
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('cut -c 1 about.txt')).toEqual(
+      charactersOf(aboutText, '1'),
+    )
+    expect(outputLines('cut -c1 about.txt')).toEqual(charactersOf(aboutText, '1'))
+    expect(outputLines('cut -c 1,3 about.txt')).toEqual(
+      charactersOf(aboutText, '1,3'),
+    )
+    expect(outputLines('cut -c 3,1 about.txt')).toEqual(
+      charactersOf(aboutText, '1,3'),
+    )
+    expect(outputLines('cut -c 2-4 about.txt')).toEqual(
+      charactersOf(aboutText, '2-4'),
+    )
+    expect(outputLines('cut -c 1- about.txt')).toEqual(aboutText)
+    expect(outputLines('cut -c -2 about.txt')).toEqual(
+      charactersOf(aboutText, '-2'),
+    )
+    expect(outputLines('cut   -c   2-4   about.txt')).toEqual(
+      charactersOf(aboutText, '2-4'),
+    )
+    expect(outputLines('cut about.txt -c 1')).toEqual(
+      outputLines('cut -c 1 about.txt'),
+    )
+    expect(outputLines('cut -c 1 about.txt')[0]).toBe(about.name.slice(0, 1))
+    expect(runLine('  cut  -c  1  about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  cut  -c  1  about.txt  ',
+      cwd: '',
+    })
+    expect(outputLines('cut -c 1 about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+    expect(cwdAfter('cut -c 1 about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('cut -c 1 about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('cut -c 1 resume.txt', 'mono')).toBeNull()
+
+    const resumeText = outputLines('cat resume.txt')
+    const blank = resumeText.findIndex((line) => line === '')
+    expect(blank).toBeGreaterThan(0)
+    expect(outputLines('cut -c 1- resume.txt')).toEqual(resumeText)
+    expect(outputLines('cut -c 1- resume.txt')[blank]).toBe('')
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`cut -c 1,3 ${path}`)).toEqual(charactersOf(text, '1,3'))
+      expect(outputLines(`cut -c 2- ${path}`)).toEqual(charactersOf(text, '2-'))
+    }
+  })
+
+  it('selects fields with a delimiter and keeps lines that have none', () => {
+    expect(cutFields('a:b:c', cutSpans('2'), ':', false)).toBe('b')
+    expect(cutFields('a:b:c', cutSpans('1,3'), ':', false)).toBe('a:c')
+    expect(cutFields('a:b:c', cutSpans('3,1'), ':', false)).toBe('a:c')
+    expect(cutFields('a:b:c', cutSpans('2-'), ':', false)).toBe('b:c')
+    expect(cutFields('a:b:c', cutSpans('-2'), ':', false)).toBe('a:b')
+    expect(cutFields('a:b:c', cutSpans('1-3,2'), ':', false)).toBe('a:b:c')
+    expect(cutFields('a::c', cutSpans('2'), ':', false)).toBe('')
+    expect(cutFields('a:b', cutSpans('1,5'), ':', false)).toBe('a')
+    expect(cutFields('a:b', cutSpans('5'), ':', false)).toBe('')
+    expect(cutFields('a:b', cutSpans('2,2,1'), ':', false)).toBe('a:b')
+    expect(cutFields('hello', cutSpans('2'), ':', false)).toBe('hello')
+    expect(cutFields('hello', cutSpans('1'), ':', false)).toBe('hello')
+    expect(cutFields('hello', cutSpans('2'), ':', true)).toBeNull()
+    expect(cutFields('a:b', cutSpans('2'), ':', true)).toBe('b')
+    expect(cutFields('a.b.c', cutSpans('2'), '.', false)).toBe('b')
+    expect(cutFields('a*b', cutSpans('2'), '*', false)).toBe('b')
+    expect(cutFields('a|b', cutSpans('1'), '|', false)).toBe('a')
+    expect(cutFields('a\tb\tc', cutSpans('1,3'), '\t', false)).toBe('a\tc')
+    expect(cutFields('a😀b😀c', cutSpans('2'), '😀', false)).toBe('b')
+    expect(cutFields('', cutSpans('1'), '\t', false)).toBe('')
+    expect(cutFields('', cutSpans('1'), '\t', true)).toBeNull()
+
+    expect(outputLines('echo a:b:c | cut -d: -f 2')).toEqual(['b'])
+    expect(outputLines('echo a:b:c | cut -d : -f 1,3')).toEqual(['a:c'])
+    expect(outputLines('echo a:b:c | cut -d: -f3,1')).toEqual(['a:c'])
+    expect(outputLines('echo a:b:c | cut -d: -f 2-')).toEqual(['b:c'])
+    expect(outputLines('echo a:b:c | cut -d: -f -2')).toEqual(['a:b'])
+    expect(outputLines('echo a:b:c | cut -d: -f1-3,2')).toEqual(['a:b:c'])
+    expect(outputLines('echo a::b | cut -d: -f 2')).toEqual([''])
+    expect(outputLines('echo a::b | cut -d: -s -f 2')).toEqual([''])
+    expect(outputLines('echo a:b | cut -d: -f 5')).toEqual([''])
+    expect(outputLines('echo : | cut -d: -f 1,2')).toEqual([':'])
+    expect(outputLines('echo hello | cut -d: -f 2')).toEqual(['hello'])
+    expect(outputLines('echo hello | cut -d: -s -f 2')).toEqual([])
+    expect(outputLines('echo a:b:c | cut -sd: -f 2')).toEqual(['b'])
+    expect(outputLines('echo hello | cut -sf1')).toEqual([])
+    expect(outputLines('echo a,b:c | cut -d: -d, -f 1')).toEqual(['a'])
+    expect(outputLines('echo a😀b | cut -d 😀 -f 2')).toEqual(['b'])
+    expect(outputLines('echo hello | nl | cut -f 2')).toEqual(['hello'])
+    expect(outputLines('echo hello | nl | cut -f 1')).toEqual(['     1'])
+    expect(outputLines('echo hello | cut -f 2')).toEqual(['hello'])
+    expect(outputLines('echo hello | cut -s -f 2')).toEqual([])
+
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+    expect(outputLines('cut -f 1 about.txt')).toEqual(aboutText)
+    expect(outputLines('cut -s -f 1 about.txt')).toEqual([])
+    expect(outputLines('cut -f 2 resume.txt')).toEqual(resumeText)
+    expect(outputLines('cut -s -f 1 resume.txt')).toEqual([])
+    expect(outputLines('cut -d, -f 1 about.txt')).toEqual(
+      fieldsOf(aboutText, '1', ','),
+    )
+    expect(outputLines('cut -d , -f 2- about.txt')).toEqual(
+      fieldsOf(aboutText, '2-', ','),
+    )
+    expect(outputLines('cut -s -d, -f 1 about.txt')).toEqual(
+      fieldsOf(aboutText, '1', ',', true),
+    )
+    expect(fieldsOf(aboutText, '1', ',', true).length).toBeGreaterThan(0)
+    expect(fieldsOf(aboutText, '1', ',', true).length).toBeLessThan(
+      aboutText.length,
+    )
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`cut -d: -f 1 ${path}`)).toEqual(fieldsOf(text, '1', ':'))
+      expect(outputLines(`cut -s -d: -f 2- ${path}`)).toEqual(
+        fieldsOf(text, '2-', ':', true),
+      )
+    }
+  })
+
+  it('prints several files in order and keeps going after a bad path', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+
+    expect(outputLines('cut -c 1 about.txt resume.txt')).toEqual([
+      ...charactersOf(aboutText, '1'),
+      ...charactersOf(resumeText, '1'),
+    ])
+    expect(outputLines('cut -c 1 resume.txt about.txt')).toEqual([
+      ...charactersOf(resumeText, '1'),
+      ...charactersOf(aboutText, '1'),
+    ])
+    expect(outputLines('cut -c 1 about.txt projects resume.txt')).toEqual([
+      ...charactersOf(aboutText, '1'),
+      'cut: projects: Is a directory',
+      ...charactersOf(resumeText, '1'),
+    ])
+    expect(outputLines('cut -d, -f 1 nope about.txt')).toEqual([
+      'cut: nope: No such file or directory',
+      ...fieldsOf(aboutText, '1', ','),
+    ])
+    expect(outputLines('  cut   -c   1   about.txt   resume.txt  ')).toEqual(
+      outputLines('cut -c 1 about.txt resume.txt'),
+    )
+    expect(outputLines('cut -c 1 -c 2-4 about.txt')).toEqual(
+      outputLines('cut -c 2-4 about.txt'),
+    )
+  })
+
+  it('resolves a path from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('cut -c 1 ../about.txt', 'projects')).toEqual(
+      charactersOf(aboutText, '1'),
+    )
+    expect(outputLines('cut -c 1 ~/about.txt')).toEqual(
+      charactersOf(aboutText, '1'),
+    )
+    expect(outputLines('cut -c 1 /about.txt', 'projects')).toEqual(
+      charactersOf(aboutText, '1'),
+    )
+    expect(outputLines('cut -c 1 projects/../about.txt')).toEqual(
+      charactersOf(aboutText, '1'),
+    )
+    expect(outputLines('cut -d: -f 1 ~/resume.txt', 'projects')).toEqual(
+      fieldsOf(outputLines('cat resume.txt'), '1', ':'),
+    )
+    expect(outputLines('cut -c 1 about.txt', 'projects')).toEqual([
+      'cut: about.txt: No such file or directory',
+    ])
+    expect(cwdAfter('cut -c 1 ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('cut -c 1 nope', 'projects')).toBe('projects')
+  })
+
+  it('cuts piped input when no path is given', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('cat about.txt | cut -c 1')).toEqual(
+      charactersOf(aboutText, '1'),
+    )
+    expect(outputLines('cut -c 1-3 about.txt | cut -c 1')).toEqual(
+      charactersOf(aboutText, '1'),
+    )
+    expect(outputLines('echo hello | cut -c 1')).toEqual(['h'])
+    expect(outputLines('echo hello | cut -c 2,4')).toEqual(['el'])
+    expect(outputLines('echo hello | cut -c 1-3')).toEqual(['hel'])
+    expect(outputLines('echo hello world | cut -c 1-5')).toEqual(['hello'])
+    expect(outputLines('echo abcd | cut -c 3,1 | rev')).toEqual(['ca'])
+    expect(outputLines('echo a:b:c:d | cut -d: -f 2,4 | cut -d: -f 1')).toEqual([
+      'b',
+    ])
+    expect(outputLines('echo | cut -c 1')).toEqual([''])
+    expect(outputLines('echo café | cut -c 4')).toEqual(['é'])
+    expect(outputLines('echo a😀b | cut -c 2')).toEqual(['😀'])
+    expect(outputLines('ls | cut -c 1')).toEqual(
+      charactersOf(outputLines('ls'), '1'),
+    )
+    expect(outputLines('grep nope about.txt | cut -c 1')).toEqual([])
+    expect(outputLines('echo nope | cut -c 1 about.txt')).toEqual(
+      outputLines('cut -c 1 about.txt'),
+    )
+    expect(outputLines('cut -c 1 about.txt projects | wc -l')).toEqual([
+      ...charactersOf(aboutText, '1'),
+      'cut: projects: Is a directory',
+    ])
+    expect(outputLines('cut -c 1 nope | wc -l')).toEqual([
+      'cut: nope: No such file or directory',
+    ])
+    expect(outputLines('cat about.txt | cut -x')).toEqual([
+      "cut: invalid option -- 'x'",
+    ])
+    expect(outputLines('echo abcd | cut -c 1 -c 2-')).toEqual(['bcd'])
+    expect(cwdAfter('cat about.txt | cut -c 1', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | cut -c 1', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | cut -c 1', 'amber')).toBeNull()
+  })
+
+  it('reports a missing list, a bad option, a bad path, and a directory', () => {
+    expect(outputLines('cut')).toEqual([
+      'cut: you must specify a list of characters or fields',
+    ])
+    expect(outputLines('cut about.txt')).toEqual([
+      'cut: you must specify a list of characters or fields',
+    ])
+    expect(outputLines('cut --')).toEqual([
+      'cut: you must specify a list of characters or fields',
+    ])
+    expect(outputLines('cut -c 1')).toEqual(['cut: missing operand'])
+    expect(outputLines('cut -f 1')).toEqual(['cut: missing operand'])
+    expect(outputLines('cut -c')).toEqual([
+      "cut: option requires an argument -- 'c'",
+    ])
+    expect(outputLines('cut -f')).toEqual([
+      "cut: option requires an argument -- 'f'",
+    ])
+    expect(outputLines('cut -d')).toEqual([
+      "cut: option requires an argument -- 'd'",
+    ])
+    expect(outputLines('cut -c 1 -d')).toEqual([
+      "cut: option requires an argument -- 'd'",
+    ])
+    expect(outputLines('cut -c 1 -f 2 about.txt')).toEqual([
+      'cut: only one list may be specified',
+    ])
+    expect(outputLines('cut -f 1 -c 2 about.txt')).toEqual([
+      'cut: only one list may be specified',
+    ])
+    expect(outputLines('cut -d: -c 1 about.txt')).toEqual([
+      'cut: delimiter may only be used with fields',
+    ])
+    expect(outputLines('cut -c 1 -d : about.txt')).toEqual([
+      'cut: delimiter may only be used with fields',
+    ])
+    expect(outputLines('cut -d:')).toEqual([
+      'cut: delimiter may only be used with fields',
+    ])
+    expect(outputLines('cut -d ab -f 1 about.txt')).toEqual([
+      'cut: delimiter must be a single character',
+    ])
+    expect(outputLines('cut -d:, -f1 about.txt')).toEqual([
+      'cut: delimiter must be a single character',
+    ])
+    expect(outputLines('cut -s -c 1 about.txt')).toEqual([
+      'cut: -s may only be used with fields',
+    ])
+    expect(outputLines('cut -sc1 about.txt')).toEqual([
+      'cut: -s may only be used with fields',
+    ])
+    expect(outputLines('cut -s')).toEqual([
+      'cut: -s may only be used with fields',
+    ])
+    expect(outputLines('cut -x about.txt')).toEqual([
+      "cut: invalid option -- 'x'",
+    ])
+    expect(outputLines('cut -b 1 about.txt')).toEqual([
+      "cut: invalid option -- 'b'",
+    ])
+    expect(outputLines('cut -c 1 about.txt -z')).toEqual([
+      "cut: invalid option -- 'z'",
+    ])
+    expect(outputLines('cut -cs about.txt')).toEqual([
+      "cut: invalid range: 's'",
+    ])
+    expect(outputLines('cut -c 0 about.txt')).toEqual(["cut: invalid range: '0'"])
+    expect(outputLines('cut -c 4-2 about.txt')).toEqual([
+      "cut: invalid range: '4-2'",
+    ])
+    expect(outputLines('cut -c a about.txt')).toEqual(["cut: invalid range: 'a'"])
+    expect(outputLines('cut -c 1.5 about.txt')).toEqual([
+      "cut: invalid range: '1.5'",
+    ])
+    expect(outputLines('cut -f 0 about.txt')).toEqual(["cut: invalid range: '0'"])
+    expect(outputLines('cut -f -0 about.txt')).toEqual([
+      "cut: invalid range: '-0'",
+    ])
+    expect(outputLines('cut -c 1, about.txt')).toEqual([
+      "cut: invalid range: '1,'",
+    ])
+    expect(outputLines('cut -c --1 about.txt')).toEqual([
+      "cut: invalid range: '--1'",
+    ])
+    expect(outputLines('cut -c 2-0 about.txt')).toEqual([
+      "cut: invalid range: '2-0'",
+    ])
+    expect(outputLines('cut -c 1 nope')).toEqual([
+      'cut: nope: No such file or directory',
+    ])
+    expect(outputLines('cut -c 1 -- -n')).toEqual([
+      'cut: -n: No such file or directory',
+    ])
+    expect(outputLines('cut -c 1 -- about.txt')).toEqual(
+      outputLines('cut -c 1 about.txt'),
+    )
+    expect(outputLines('cut -c 1 projects')).toEqual([
+      'cut: projects: Is a directory',
+    ])
+    expect(outputLines('cut -c 1 projects/')).toEqual([
+      'cut: projects/: Is a directory',
+    ])
+    expect(outputLines('cut -c 1 about.txt/')).toEqual([
+      'cut: about.txt/: Not a directory',
+    ])
+    expect(outputLines('cut -c 1 about.txt/extra')).toEqual([
+      'cut: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('CUT')).toEqual(['command not found: CUT'])
+    expect(cwdAfter('cut -c 0 about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('cut -x', 'mono')).toBe('mono')
+    expect(themeToStore('cut -c 1 about.txt', 'amber')).toBeNull()
+    expect(outputLines('cut -c 1 nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists cut in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'cut')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Select characters or fields from each line')
+    expect(outputLines('help')).toContain(
+      `${'cut'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man cut')
+    expect(page).toEqual(manCommand(['cut']))
+    expect(page).toContain('    cut — Select characters or fields from each line')
+    expect(page).toContain(
+      '    cut {-c LIST | -f LIST} [-d DELIM] [-s] [file...]',
+    )
+    expect(page.join('\n')).toContain('left to right')
+    expect(page.join('\n')).toContain('piped input')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
 function textsDuring(
   format: string,
   utc: boolean,
@@ -3742,7 +4225,7 @@ describe('pipelines', () => {
   it('notes pipes in the manual pages for help and the text filters', () => {
     expect(outputLines('man help').join('\n')).toContain('syntax error')
     expect(outputLines('man help').join('\n')).toContain('|')
-    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'nl']) {
+    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'nl', 'rev', 'tac', 'cut']) {
       expect(outputLines(`man ${name}`).join('\n')).toContain('piped input')
     }
   })

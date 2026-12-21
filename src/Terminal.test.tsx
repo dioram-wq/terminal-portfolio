@@ -1335,4 +1335,49 @@ describe('Terminal', () => {
       'Reverse the order of the lines',
     )
   })
+
+  it('selects characters and fields with cut', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'cu' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'cut ')
+
+    fireEvent.change(input, { target: { value: 'cut -c 1 ab' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'cut -c 1 about.txt')
+
+    runCommand(input, 'echo hello | cut -c 2,4')
+    expect(screen.getByText('el')).toBeTruthy()
+
+    runCommand(input, 'echo a:b:c | cut -d: -f 1,3')
+    expect(screen.getByText('a:c')).toBeTruthy()
+
+    runCommand(input, 'echo hello | cut -d: -f 2')
+    expect(screen.getByText('hello')).toBeTruthy()
+
+    runCommand(input, 'cut -c 1 about.txt')
+    expect(screen.getByText(about.name.slice(0, 1))).toBeTruthy()
+    expect(screen.getByText(about.introduction.slice(0, 1))).toBeTruthy()
+    expect(screen.getByText(about.focus.slice(0, 1))).toBeTruthy()
+
+    const project = projects.find((entry) => entry.name === 'terminal-portfolio')
+    expect(project).toBeTruthy()
+    runCommand(input, 'cat projects/terminal-portfolio.txt | cut -c 1-')
+    const link = screen.getByRole('link', { name: project?.url })
+    expect(link.getAttribute('href')).toBe(project?.url)
+    expect(link.getAttribute('target')).toBe('_blank')
+
+    runCommand(input, 'cut -c 1 projects')
+    expect(screen.getByText('cut: projects: Is a directory')).toBeTruthy()
+    runCommand(input, 'cut')
+    expect(
+      screen.getByText('cut: you must specify a list of characters or fields'),
+    ).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Select characters or fields from each line',
+    )
+  })
 })

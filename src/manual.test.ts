@@ -36,6 +36,9 @@ describe('manCommand', () => {
     expect(manCommand(['nl'])).toContain('    nl [file...]')
     expect(manCommand(['rev'])).toContain('    rev [file...]')
     expect(manCommand(['tac'])).toContain('    tac [file...]')
+    expect(manCommand(['cut'])).toContain(
+      '    cut {-c LIST | -f LIST} [-d DELIM] [-s] [file...]',
+    )
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
     expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(

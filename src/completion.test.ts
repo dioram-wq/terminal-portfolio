@@ -52,7 +52,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('c')).toEqual({
       line: 'c',
-      matches: ['clear', 'cat', 'cd', 'cal'],
+      matches: ['clear', 'cat', 'cut', 'cd', 'cal'],
     })
   })
 
@@ -220,7 +220,7 @@ describe('completeCommand', () => {
     expect(completeCommand('man c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
       {
         line: 'man c',
-        matches: ['clear', 'cat', 'cd', 'cal'],
+        matches: ['clear', 'cat', 'cut', 'cd', 'cal'],
       },
     )
 
@@ -1262,6 +1262,87 @@ describe('path completion', () => {
     expect(completeCommand('man t')).toEqual({
       line: 'man t',
       matches: ['tail', 'tac', 'tree', 'theme'],
+    })
+  })
+
+  it('completes cut and its path argument', () => {
+    expect(completeCommand('cu')).toEqual({
+      line: 'cut ',
+      matches: ['cut'],
+    })
+
+    expect(completeCommand('cut')).toEqual({
+      line: 'cut ',
+      matches: ['cut'],
+    })
+
+    expect(completeCommand('cut ab')).toEqual({
+      line: 'cut about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('cut -c 1 ab')).toEqual({
+      line: 'cut -c 1 about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('cut -c1,3 pro')).toEqual({
+      line: 'cut -c1,3 projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('cut -d: -f1 pro')).toEqual({
+      line: 'cut -d: -f1 projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('cut -s -f 2 ab')).toEqual({
+      line: 'cut -s -f 2 about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('cut ')).toEqual({
+      line: 'cut ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('cut projects/c')).toEqual({
+      line: 'cut projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(completeCommand('cut c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
+      {
+        line: 'cut code-racer.txt',
+        matches: ['code-racer.txt'],
+      },
+    )
+
+    expect(
+      completeCommand('cut ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'cut ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('cut ~/ab')).toEqual({
+      line: 'cut ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('cut zz')).toEqual({
+      line: 'cut zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man cu')).toEqual({
+      line: 'man cut ',
+      matches: ['cut'],
+    })
+
+    expect(completeCommand('man cut')).toEqual({
+      line: 'man cut ',
+      matches: ['cut'],
     })
   })
 
