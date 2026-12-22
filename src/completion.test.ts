@@ -1373,6 +1373,33 @@ describe('path completion', () => {
     })
   })
 
+  it('completes seq from the shared command list', () => {
+    expect(completeCommand('seq')).toEqual({
+      line: 'seq ',
+      matches: ['seq'],
+    })
+
+    expect(completeCommand('se')).toEqual({
+      line: 'seq ',
+      matches: ['seq'],
+    })
+
+    expect(completeCommand('seq 1 5')).toEqual({
+      line: 'seq 1 5',
+      matches: [],
+    })
+
+    expect(completeCommand('man seq')).toEqual({
+      line: 'man seq ',
+      matches: ['seq'],
+    })
+
+    expect(completeCommand('man se')).toEqual({
+      line: 'man seq ',
+      matches: ['seq'],
+    })
+  })
+
   it('completes find and its path argument', () => {
     const projectFiles = [...projects]
       .map((project) => `${project.name}.txt`)

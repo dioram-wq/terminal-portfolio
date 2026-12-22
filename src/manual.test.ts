@@ -40,6 +40,9 @@ describe('manCommand', () => {
       '    cut {-c LIST | -f LIST} [-d DELIM] [-s] [file...]',
     )
     expect(manCommand(['tr'])).toContain('    tr [-d|-s] SET1 [SET2]')
+    expect(manCommand(['seq'])).toContain(
+      '    seq [-w] [-s SEP] [FIRST [INCREMENT]] LAST',
+    )
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
     expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(

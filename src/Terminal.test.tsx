@@ -1412,4 +1412,29 @@ describe('Terminal', () => {
       'Translate or delete characters',
     )
   })
+
+  it('prints a sequence and completes the command name', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'seq' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'seq ')
+
+    runCommand(input, 'seq 5')
+    expect(outputTexts().slice(-5)).toEqual(['1', '2', '3', '4', '5'])
+
+    runCommand(input, 'seq 1 5 | tac')
+    expect(outputTexts().slice(-5)).toEqual(['5', '4', '3', '2', '1'])
+
+    runCommand(input, 'seq -s , 1 5')
+    expect(screen.getByText('1,2,3,4,5')).toBeTruthy()
+
+    runCommand(input, 'seq')
+    expect(screen.getByText('seq: missing operand')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Print a sequence of numbers',
+    )
+  })
 })

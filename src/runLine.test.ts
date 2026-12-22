@@ -4216,6 +4216,94 @@ describe('date', () => {
   })
 })
 
+describe('seq', () => {
+  it('prints integer sequences, including a negative step', () => {
+    expect(runLine('seq 5')[0]).toEqual({
+      kind: 'echo',
+      line: 'seq 5',
+      cwd: '',
+    })
+    expect(outputLines('seq 5')).toEqual(['1', '2', '3', '4', '5'])
+    expect(outputLines('  seq   2   5  ')).toEqual(['2', '3', '4', '5'])
+    expect(outputLines('seq 1 2 9')).toEqual(['1', '3', '5', '7', '9'])
+    expect(outputLines('seq 5 -1 1')).toEqual(['5', '4', '3', '2', '1'])
+    expect(outputLines('seq -w 1 10')).toEqual([
+      '01',
+      '02',
+      '03',
+      '04',
+      '05',
+      '06',
+      '07',
+      '08',
+      '09',
+      '10',
+    ])
+    expect(outputLines('seq -s , 1 5')).toEqual(['1,2,3,4,5'])
+    expect(outputLines('seq 5 1')).toEqual([])
+    expect(outputLines('seq 1 -1 5')).toEqual([])
+    expect(outputLines('SEQ 5')).toEqual(['command not found: SEQ'])
+    expect(outputLines('seq 5').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('seq 5', 'projects')).toBe('projects')
+    expect(themeAfter('seq 5', 'amber')).toBe('amber')
+    expect(themeToStore('seq 5', 'green')).toBeNull()
+  })
+
+  it('feeds sequence lines to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('seq 1 5 | tac')).toEqual(['5', '4', '3', '2', '1'])
+    expect(outputLines('echo hi | seq 3')).toEqual(['1', '2', '3'])
+    expect(outputLines('echo hi | seq 3')).not.toContain('hi')
+    expect(outputLines('seq 1 5 | wc -l')).toEqual(['5'])
+    expect(outputLines('seq -s , 1 5 | wc -l')).toEqual(['1'])
+    expect(outputLines('seq -w 1 10 | tail -n 1')).toEqual(['10'])
+    expect(outputLines('seq about.txt')).toEqual([
+      "seq: invalid integer: 'about.txt'",
+    ])
+    expect(outputLines('seq')).toEqual(['seq: missing operand'])
+    expect(outputLines('seq | wc -l')).toEqual(['seq: missing operand'])
+    expect(outputLines('seq 1 0 5 | wc -l')).toEqual([
+      "seq: increment must not be 0: '0'",
+    ])
+    expect(outputLines('echo hi | seq -x 5 | wc -l')).toEqual([
+      "seq: invalid option -- 'x'",
+    ])
+    expect(outputLines('seq -s')).toEqual([
+      "seq: option requires an argument -- 's'",
+    ])
+    expect(outputLines('seq 1 1001')).toEqual([
+      'seq: output exceeds 1000 numbers',
+    ])
+    expect(outputLines('seq 1 1001 | wc -l')).toEqual([
+      'seq: output exceeds 1000 numbers',
+    ])
+    expect(cwdAfter('echo hi | seq 3', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | seq 3', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | seq 3', 'amber')).toBeNull()
+    expect(outputLines('seq').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists seq in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'seq')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print a sequence of numbers')
+    expect(outputLines('help')).toContain(
+      `${'seq'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man seq')
+    expect(page).toEqual(manCommand(['seq']))
+    expect(page).toContain('    seq — Print a sequence of numbers')
+    expect(page).toContain('    seq [-w] [-s SEP] [FIRST [INCREMENT]] LAST')
+    expect(page.join('\n')).toContain('default to 1')
+    expect(page.join('\n')).toContain('does not read a file or a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
 describe('man', () => {
   it('prints the manual page and keeps the directory and theme', () => {
     expect(runLine('man cd')[0]).toEqual({
