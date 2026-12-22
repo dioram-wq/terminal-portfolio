@@ -1380,4 +1380,36 @@ describe('Terminal', () => {
       'Select characters or fields from each line',
     )
   })
+
+  it('translates, deletes, and squeezes characters with tr', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'tr' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'tr')
+
+    fireEvent.change(input, { target: { value: 'tre' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'tree ')
+
+    runCommand(input, 'echo hello | tr a-z A-Z')
+    expect(screen.getByText('HELLO')).toBeTruthy()
+
+    runCommand(input, 'echo hello | tr -d l')
+    expect(screen.getByText('heo')).toBeTruthy()
+
+    runCommand(input, 'echo hello | tr -s l')
+    expect(screen.getByText('helo')).toBeTruthy()
+
+    runCommand(input, 'cat about.txt | tr a-z A-Z')
+    expect(screen.getByText(about.name.toUpperCase())).toBeTruthy()
+
+    runCommand(input, 'tr a-z A-Z')
+    expect(screen.getByText('tr: missing input')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Translate or delete characters',
+    )
+  })
 })

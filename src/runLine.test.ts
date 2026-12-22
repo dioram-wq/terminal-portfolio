@@ -11,8 +11,12 @@ import {
   nlNumberWidth,
   numberLines,
   parseCutList,
+  parseTrSet,
   reverseLineOrder,
   reverseLines,
+  squeezeChars,
+  translateChars,
+  deleteChars,
   type CutSpan,
 } from './filesystem.ts'
 import { pipelineSyntaxError } from './pipeline.ts'
@@ -3778,6 +3782,238 @@ describe('cut', () => {
   })
 })
 
+describe('tr', () => {
+  function translated(
+    lines: readonly string[],
+    from: string,
+    to: string,
+  ): string[] {
+    const source = parseTrSet(from)
+    const target = parseTrSet(to)
+    if (!source.ok || !target.ok) {
+      throw new Error('expected valid sets')
+    }
+    return lines.map((line) => translateChars(line, source.chars, target.chars))
+  }
+
+  function deleted(lines: readonly string[], set: string): string[] {
+    const parsed = parseTrSet(set)
+    if (!parsed.ok) {
+      throw new Error('expected a valid set')
+    }
+    return lines.map((line) => deleteChars(line, parsed.chars))
+  }
+
+  function squeezed(lines: readonly string[], set: string): string[] {
+    const parsed = parseTrSet(set)
+    if (!parsed.ok) {
+      throw new Error('expected a valid set')
+    }
+    return lines.map((line) => squeezeChars(line, parsed.chars))
+  }
+
+  it('expands literals and ascending ranges and rejects a reversed range', () => {
+    expect(parseTrSet('abc')).toEqual({ ok: true, chars: ['a', 'b', 'c'] })
+    expect(parseTrSet('a-c')).toEqual({ ok: true, chars: ['a', 'b', 'c'] })
+    expect(parseTrSet('A-C')).toEqual({ ok: true, chars: ['A', 'B', 'C'] })
+    expect(parseTrSet('0-2')).toEqual({ ok: true, chars: ['0', '1', '2'] })
+    expect(parseTrSet('a-a')).toEqual({ ok: true, chars: ['a'] })
+    expect(parseTrSet('-az')).toEqual({ ok: true, chars: ['-', 'a', 'z'] })
+    expect(parseTrSet('az-')).toEqual({ ok: true, chars: ['a', 'z', '-'] })
+    expect(parseTrSet('a-cX')).toEqual({
+      ok: true,
+      chars: ['a', 'b', 'c', 'X'],
+    })
+    expect(parseTrSet('')).toEqual({ ok: true, chars: [] })
+    expect(parseTrSet('z-a')).toEqual({ ok: false, range: 'z-a' })
+    expect(parseTrSet('Z-A')).toEqual({ ok: false, range: 'Z-A' })
+    expect(parseTrSet('9-0')).toEqual({ ok: false, range: '9-0' })
+    expect(parseTrSet('a-c-e')).toEqual({
+      ok: true,
+      chars: ['a', 'b', 'c', '-', 'e'],
+    })
+  })
+
+  it('translates, deletes, and squeezes characters on each line', () => {
+    expect(translateChars('hello', ['a', 'b', 'c'], ['x', 'y', 'z'])).toBe(
+      'hello',
+    )
+    expect(translateChars('abc', ['a', 'b', 'c'], ['x', 'y', 'z'])).toBe('xyz')
+    expect(translateChars('abc', ['a', 'b', 'c'], ['x'])).toBe('xxx')
+    expect(translateChars('abc', ['a', 'b', 'c'], ['x', 'y'])).toBe('xyy')
+    expect(translateChars('Hello', parseSet('a-z'), parseSet('A-Z'))).toBe(
+      'HELLO',
+    )
+    expect(translateChars('café', ['é'], ['e'])).toBe('cafe')
+    expect(translateChars('a😀b', ['😀'], ['*'])).toBe('a*b')
+    expect(translateChars('', ['a'], ['b'])).toBe('')
+    expect(deleteChars('hello', ['l'])).toBe('heo')
+    expect(deleteChars('hello', parseSet('a-z'))).toBe('')
+    expect(deleteChars('a-b-c', ['-'])).toBe('abc')
+    expect(deleteChars('café', ['é'])).toBe('caf')
+    expect(squeezeChars('hello', ['l'])).toBe('helo')
+    expect(squeezeChars('aaabaaa', ['a'])).toBe('aba')
+    expect(squeezeChars('aaabaaa', ['b'])).toBe('aaabaaa')
+    expect(squeezeChars('  a  b', [' '])).toBe(' a b')
+    expect(squeezeChars('😀😀a', ['😀'])).toBe('😀a')
+
+    expect(outputLines('echo hello | tr a-z A-Z')).toEqual(['HELLO'])
+    expect(outputLines('echo hello | tr a-z A')).toEqual(['AAAAA'])
+    expect(outputLines('echo hello | tr el ip')).toEqual(['hippo'])
+    expect(outputLines('echo hello | tr abc x')).toEqual(['hello'])
+    expect(outputLines('echo Hello | tr a-z A-Z')).toEqual(['HELLO'])
+    expect(outputLines('echo hello | tr -d l')).toEqual(['heo'])
+    expect(outputLines('echo hello | tr -d a-z')).toEqual([''])
+    expect(outputLines('echo a-b | tr -d -')).toEqual(['ab'])
+    expect(outputLines('echo hello | tr -s l')).toEqual(['helo'])
+    expect(outputLines('echo aaabaaa | tr -s a')).toEqual(['aba'])
+    expect(outputLines('echo hello world | tr -s a-z')).toEqual(['helo world'])
+    expect(outputLines('echo | tr a-z A-Z')).toEqual([''])
+    expect(outputLines('echo café | tr é e')).toEqual(['cafe'])
+    expect(outputLines('echo a😀b | tr 😀 *')).toEqual(['a*b'])
+    expect(outputLines('  echo   hello   |   tr   a-z   A-Z  ')).toEqual([
+      'HELLO',
+    ])
+    expect(runLine('  echo hello | tr a-z A-Z  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  echo hello | tr a-z A-Z  ',
+      cwd: '',
+    })
+    expect(outputLines('echo hello | tr a-z A-Z').join('\n')).not.toContain(
+      'coming soon',
+    )
+    expect(cwdAfter('echo hello | tr a-z A-Z', 'projects')).toBe('projects')
+    expect(themeAfter('echo hello | tr a-z A-Z', 'amber')).toBe('amber')
+    expect(themeToStore('echo hello | tr a-z A-Z', 'mono')).toBeNull()
+  })
+
+  it('keeps piped line structure and reads files only through a pipe', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+    const blank = resumeText.findIndex((line) => line === '')
+    expect(blank).toBeGreaterThan(0)
+
+    expect(outputLines('cat about.txt | tr a-z A-Z')).toEqual(
+      translated(aboutText, 'a-z', 'A-Z'),
+    )
+    expect(outputLines('cat about.txt | tr a-z A-Z')[0]).toBe(
+      about.name.toUpperCase(),
+    )
+    expect(outputLines('cat resume.txt | tr a-z A-Z')).toEqual(
+      translated(resumeText, 'a-z', 'A-Z'),
+    )
+    expect(outputLines('cat resume.txt | tr a-z A-Z')[blank]).toBe('')
+    expect(outputLines('cat about.txt | tr -d aeiou')).toEqual(
+      deleted(aboutText, 'aeiou'),
+    )
+    expect(outputLines('cat about.txt | tr -s a-z')).toEqual(
+      squeezed(aboutText, 'a-z'),
+    )
+    expect(outputLines('ls | tr a-z A-Z')).toEqual(
+      translated(outputLines('ls'), 'a-z', 'A-Z'),
+    )
+    expect(outputLines('grep nope about.txt | tr a-z A-Z')).toEqual([])
+    expect(outputLines('echo hello | tr a-z A-Z | tr A-Z a-z')).toEqual([
+      'hello',
+    ])
+    expect(outputLines('echo hello | tr -d l | rev')).toEqual(['oeh'])
+    expect(outputLines('cat about.txt | tr a-z A-Z | wc -l')).toEqual([
+      String(aboutText.length),
+    ])
+    expect(cwdAfter('cat about.txt | tr a-z A-Z', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | tr a-z A-Z', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | tr a-z A-Z', 'amber')).toBeNull()
+  })
+
+  it('reports a missing set, extra operand, unknown flag, reversed range, and no pipe', () => {
+    expect(outputLines('tr')).toEqual(['tr: missing operand'])
+    expect(outputLines('tr --')).toEqual(['tr: missing operand'])
+    expect(outputLines('tr a-z')).toEqual(['tr: missing operand'])
+    expect(outputLines('tr -d')).toEqual(['tr: missing operand'])
+    expect(outputLines('tr -s')).toEqual(['tr: missing operand'])
+    expect(outputLines('echo hello | tr')).toEqual(['tr: missing operand'])
+    expect(outputLines('echo hello | tr a-z')).toEqual(['tr: missing operand'])
+    expect(outputLines('echo hello | tr -d')).toEqual(['tr: missing operand'])
+    expect(outputLines('echo hello | tr -s')).toEqual(['tr: missing operand'])
+    expect(outputLines('tr a-z A-Z')).toEqual(['tr: missing input'])
+    expect(outputLines('tr -d a-z')).toEqual(['tr: missing input'])
+    expect(outputLines('tr -s a-z')).toEqual(['tr: missing input'])
+    expect(outputLines('tr a-z A-Z about.txt')).toEqual([
+      "tr: extra operand 'about.txt'",
+    ])
+    expect(outputLines('echo hello | tr a-z A-Z about.txt')).toEqual([
+      "tr: extra operand 'about.txt'",
+    ])
+    expect(outputLines('echo hello | tr -d a-z A-Z')).toEqual([
+      "tr: extra operand 'A-Z'",
+    ])
+    expect(outputLines('echo hello | tr -s a-z extra')).toEqual([
+      "tr: extra operand 'extra'",
+    ])
+    expect(outputLines('echo hello | tr -x a-z A-Z')).toEqual([
+      "tr: invalid option -- 'x'",
+    ])
+    expect(outputLines('echo hello | tr -c a-z A-Z')).toEqual([
+      "tr: invalid option -- 'c'",
+    ])
+    expect(outputLines('echo hello | tr -ds a-z')).toEqual([
+      'tr: cannot combine -d and -s',
+    ])
+    expect(outputLines('echo hello | tr z-a A-Z')).toEqual([
+      "tr: invalid range: 'z-a'",
+    ])
+    expect(outputLines('echo hello | tr a-z Z-A')).toEqual([
+      "tr: invalid range: 'Z-A'",
+    ])
+    expect(outputLines('echo hello | tr -d 9-0')).toEqual([
+      "tr: invalid range: '9-0'",
+    ])
+    expect(outputLines('echo hello | tr -- -d x')).toEqual(['hello'])
+    expect(outputLines('echo -d | tr -- -d x')).toEqual(['xx'])
+    expect(outputLines('TR')).toEqual(['command not found: TR'])
+    expect(outputLines('tr a-z A-Z | wc -l')).toEqual(['tr: missing input'])
+    expect(outputLines('echo hello | tr -x a-z A-Z | wc -l')).toEqual([
+      "tr: invalid option -- 'x'",
+    ])
+    expect(outputLines('cat missing | tr a-z A-Z')).toEqual([
+      'cat: missing: No such file or directory',
+    ])
+    expect(cwdAfter('tr a-z A-Z', 'projects')).toBe('projects')
+    expect(themeAfter('tr -x', 'mono')).toBe('mono')
+    expect(themeToStore('echo hello | tr a-z A-Z', 'amber')).toBeNull()
+    expect(outputLines('tr a-z A-Z').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists tr in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'tr')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Translate or delete characters')
+    expect(outputLines('help')).toContain(
+      `${'tr'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man tr')
+    expect(page).toEqual(manCommand(['tr']))
+    expect(page).toContain('    tr — Translate or delete characters')
+    expect(page).toContain('    tr [-d|-s] SET1 [SET2]')
+    expect(page.join('\n')).toContain('repeats its last character')
+    expect(page.join('\n')).toContain('piped input')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+function parseSet(set: string): string[] {
+  const parsed = parseTrSet(set)
+  if (!parsed.ok) {
+    throw new Error('expected a valid set')
+  }
+  return parsed.chars
+}
+
 function textsDuring(
   format: string,
   utc: boolean,
@@ -4225,7 +4461,7 @@ describe('pipelines', () => {
   it('notes pipes in the manual pages for help and the text filters', () => {
     expect(outputLines('man help').join('\n')).toContain('syntax error')
     expect(outputLines('man help').join('\n')).toContain('|')
-    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'nl', 'rev', 'tac', 'cut']) {
+    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'nl', 'rev', 'tac', 'cut', 'tr']) {
       expect(outputLines(`man ${name}`).join('\n')).toContain('piped input')
     }
   })

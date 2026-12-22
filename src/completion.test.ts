@@ -141,8 +141,8 @@ describe('completeCommand', () => {
 
   it('completes tree from the shared command list', () => {
     expect(completeCommand('tr')).toEqual({
-      line: 'tree ',
-      matches: ['tree'],
+      line: 'tr',
+      matches: ['tr', 'tree'],
     })
 
     expect(completeCommand('tree')).toEqual({
@@ -152,7 +152,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('t')).toEqual({
       line: 't',
-      matches: ['tail', 'tac', 'tree', 'theme'],
+      matches: ['tail', 'tac', 'tr', 'tree', 'theme'],
     })
   })
 
@@ -751,7 +751,7 @@ describe('path completion', () => {
 
     expect(completeCommand('t')).toEqual({
       line: 't',
-      matches: ['tail', 'tac', 'tree', 'theme'],
+      matches: ['tail', 'tac', 'tr', 'tree', 'theme'],
     })
 
     expect(completeCommand('head ab')).toEqual({
@@ -1261,7 +1261,7 @@ describe('path completion', () => {
 
     expect(completeCommand('man t')).toEqual({
       line: 'man t',
-      matches: ['tail', 'tac', 'tree', 'theme'],
+      matches: ['tail', 'tac', 'tr', 'tree', 'theme'],
     })
   })
 
@@ -1343,6 +1343,33 @@ describe('path completion', () => {
     expect(completeCommand('man cut')).toEqual({
       line: 'man cut ',
       matches: ['cut'],
+    })
+  })
+
+  it('completes tr from the shared command list', () => {
+    expect(completeCommand('tr')).toEqual({
+      line: 'tr',
+      matches: ['tr', 'tree'],
+    })
+
+    expect(completeCommand('tr ')).toEqual({
+      line: 'tr ',
+      matches: [],
+    })
+
+    expect(completeCommand('tr a-z')).toEqual({
+      line: 'tr a-z',
+      matches: [],
+    })
+
+    expect(completeCommand('man tr')).toEqual({
+      line: 'man tr',
+      matches: ['tr', 'tree'],
+    })
+
+    expect(completeCommand('man t')).toEqual({
+      line: 'man t',
+      matches: ['tail', 'tac', 'tr', 'tree', 'theme'],
     })
   })
 
