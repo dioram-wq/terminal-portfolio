@@ -1661,6 +1661,186 @@ export function cutLines(
   return commandOutput(lines, ok)
 }
 
+// tr translates, deletes, or squeezes characters in each piped line. It takes
+// no file argument. SET1 and SET2 are literal characters and ascending ranges
+// such as a-z. A shorter SET2 repeats its last character. A reversed range is
+// an error. With no pipe, a missing set, an extra operand, or an unknown flag,
+// the command prints a shell error.
+export function parseTrSet(
+  set: string,
+): { ok: true; chars: string[] } | { ok: false; range: string } {
+  const chars = [...set]
+  const expanded: string[] = []
+  let index = 0
+
+  while (index < chars.length) {
+    const start = chars[index] ?? ''
+    const dash = chars[index + 1]
+    const end = chars[index + 2]
+    if (dash === '-' && end !== undefined) {
+      const from = start.codePointAt(0) ?? 0
+      const to = end.codePointAt(0) ?? 0
+      if (from > to) {
+        return { ok: false, range: `${start}-${end}` }
+      }
+      for (let code = from; code <= to; code += 1) {
+        expanded.push(String.fromCodePoint(code))
+      }
+      index += 3
+      continue
+    }
+    expanded.push(start)
+    index += 1
+  }
+
+  return { ok: true, chars: expanded }
+}
+
+function translationMap(
+  from: readonly string[],
+  to: readonly string[],
+): Map<string, string> {
+  const mapped = new Map<string, string>()
+  const last = to[to.length - 1] ?? ''
+  for (let index = 0; index < from.length; index += 1) {
+    mapped.set(from[index] ?? '', to[index] ?? last)
+  }
+  return mapped
+}
+
+export function translateChars(
+  line: string,
+  from: readonly string[],
+  to: readonly string[],
+): string {
+  const mapped = translationMap(from, to)
+  return [...line].map((char) => mapped.get(char) ?? char).join('')
+}
+
+export function deleteChars(line: string, set: readonly string[]): string {
+  const drop = new Set(set)
+  return [...line].filter((char) => !drop.has(char)).join('')
+}
+
+export function squeezeChars(line: string, set: readonly string[]): string {
+  const squeeze = new Set(set)
+  const kept: string[] = []
+  let previous: string | null = null
+  for (const char of [...line]) {
+    if (char === previous && squeeze.has(char)) {
+      previous = char
+      continue
+    }
+    kept.push(char)
+    previous = char
+  }
+  return kept.join('')
+}
+
+type TrRequest =
+  | { ok: true; mode: 'translate'; from: string[]; to: string[] }
+  | { ok: true; mode: 'delete' | 'squeeze'; set: string[] }
+  | { ok: false; message: string }
+
+function parseTrArgs(args: readonly string[]): TrRequest {
+  let remove = false
+  let squeeze = false
+  let optionsDone = false
+  const operands: string[] = []
+
+  for (const arg of args) {
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      for (const flag of arg.slice(1)) {
+        if (flag === 'd') {
+          remove = true
+        } else if (flag === 's') {
+          squeeze = true
+        } else {
+          return { ok: false, message: `tr: invalid option -- '${flag}'` }
+        }
+      }
+      continue
+    }
+
+    operands.push(arg)
+  }
+
+  if (remove && squeeze) {
+    return { ok: false, message: 'tr: cannot combine -d and -s' }
+  }
+
+  if (remove || squeeze) {
+    if (operands.length === 0) {
+      return { ok: false, message: 'tr: missing operand' }
+    }
+    if (operands.length > 1) {
+      return { ok: false, message: `tr: extra operand '${operands[1]}'` }
+    }
+    const parsed = parseTrSet(operands[0] ?? '')
+    if (!parsed.ok) {
+      return { ok: false, message: `tr: invalid range: '${parsed.range}'` }
+    }
+    return {
+      ok: true,
+      mode: remove ? 'delete' : 'squeeze',
+      set: parsed.chars,
+    }
+  }
+
+  if (operands.length === 0 || operands.length === 1) {
+    return { ok: false, message: 'tr: missing operand' }
+  }
+  if (operands.length > 2) {
+    return { ok: false, message: `tr: extra operand '${operands[2]}'` }
+  }
+
+  const from = parseTrSet(operands[0] ?? '')
+  if (!from.ok) {
+    return { ok: false, message: `tr: invalid range: '${from.range}'` }
+  }
+  const to = parseTrSet(operands[1] ?? '')
+  if (!to.ok) {
+    return { ok: false, message: `tr: invalid range: '${to.range}'` }
+  }
+  if (to.chars.length === 0) {
+    return { ok: false, message: 'tr: missing operand' }
+  }
+
+  return { ok: true, mode: 'translate', from: from.chars, to: to.chars }
+}
+
+function trText(
+  lines: readonly string[],
+  request: TrRequest & { ok: true },
+): string[] {
+  if (request.mode === 'translate') {
+    return lines.map((line) => translateChars(line, request.from, request.to))
+  }
+  if (request.mode === 'delete') {
+    return lines.map((line) => deleteChars(line, request.set))
+  }
+  return lines.map((line) => squeezeChars(line, request.set))
+}
+
+export function trLines(
+  args: readonly string[],
+  input: readonly string[] | null = null,
+): CommandOutput {
+  const request = parseTrArgs(args)
+  if (!request.ok) {
+    return commandOutput([request.message], false)
+  }
+  if (input === null) {
+    return commandOutput(['tr: missing input'], false)
+  }
+  return commandOutput(trText(input, request))
+}
+
 function countNodes(directory: FsDirectory): {
   directories: number
   files: number

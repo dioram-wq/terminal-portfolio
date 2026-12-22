@@ -19,6 +19,7 @@ import {
   revLines,
   tacLines,
   cutLines,
+  trLines,
   tailLines,
   treeLines,
   wcLines,
@@ -151,6 +152,10 @@ function runCommand(
   }
   if (name === 'cut') {
     const result = cutLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'tr') {
+    const result = trLines(args, input)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

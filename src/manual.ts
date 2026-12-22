@@ -129,6 +129,13 @@ const PAGES = {
       '-d sets the field delimiter to one character (default tab). A line with no delimiter is printed whole, and -s skips it. -c and -f cannot be combined, and -d only applies to fields. A missing path, a directory, or a bad list prints a shell error. With no file, read piped input.',
     ],
   },
+  tr: {
+    synopsis: 'tr [-d|-s] SET1 [SET2]',
+    description: [
+      'Translate characters in SET1 to the matching characters in SET2. A shorter SET2 repeats its last character. -d deletes SET1, and -s squeezes repeats of SET1.',
+      'Sets may use literal characters and ascending ranges such as a-z, A-Z, and 0-9. A reversed range, a missing set, an extra operand, an unknown flag, or no pipe prints a shell error. tr reads only piped input.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [
