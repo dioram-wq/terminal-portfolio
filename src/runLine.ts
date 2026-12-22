@@ -1,6 +1,7 @@
 import { calLines } from './cal.ts'
 import { COMMANDS, parseCommand } from './commandParser.ts'
 import { dateLines } from './date.ts'
+import { seqLines } from './seq.ts'
 import { manCommand } from './manual.ts'
 import {
   aboutText,
@@ -156,6 +157,10 @@ function runCommand(
   }
   if (name === 'tr') {
     const result = trLines(args, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'seq') {
+    const result = seqLines(args)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

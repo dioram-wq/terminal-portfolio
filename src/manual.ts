@@ -136,6 +136,13 @@ const PAGES = {
       'Sets may use literal characters and ascending ranges such as a-z, A-Z, and 0-9. A reversed range, a missing set, an extra operand, an unknown flag, or no pipe prints a shell error. tr reads only piped input.',
     ],
   },
+  seq: {
+    synopsis: 'seq [-w] [-s SEP] [FIRST [INCREMENT]] LAST',
+    description: [
+      'Print integers from FIRST to LAST. FIRST and INCREMENT default to 1. A step that moves away from LAST prints nothing.',
+      '-w pads with leading zeros to the width of FIRST and LAST, keeping a minus sign in front. -s joins the numbers with SEP. A missing operand, a non-integer, a zero increment, an unknown flag, or a range longer than 1000 numbers prints a shell error. seq does not read a file or a pipe.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [

@@ -917,8 +917,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('s')).toEqual({
-      line: 'sort ',
-      matches: ['sort'],
+      line: 's',
+      matches: ['sort', 'seq'],
     })
 
     expect(completeCommand('sort ab')).toEqual({
@@ -981,8 +981,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('man s')).toEqual({
-      line: 'man sort ',
-      matches: ['sort'],
+      line: 'man s',
+      matches: ['sort', 'seq'],
     })
   })
 
