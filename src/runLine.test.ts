@@ -8,6 +8,8 @@ import {
   collapseAdjacentLines,
   cutCharacters,
   cutFields,
+  DEFAULT_FOLD_WIDTH,
+  foldLine,
   nlNumberWidth,
   numberLines,
   parseCutList,
@@ -4304,6 +4306,351 @@ describe('seq', () => {
   })
 })
 
+function folded(
+  lines: readonly string[],
+  width: number,
+  spaces = false,
+): string[] {
+  return lines.flatMap((line) => foldLine(line, width, spaces))
+}
+
+describe('fold', () => {
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  it('wraps short, exact, long, and empty lines at the default width and -w', () => {
+    expect(DEFAULT_FOLD_WIDTH).toBe(80)
+    expect(foldLine('', 80)).toEqual([''])
+    expect(foldLine('short', 80)).toEqual(['short'])
+    expect(foldLine('abcdefghij', 10)).toEqual(['abcdefghij'])
+    expect(foldLine('abcdefghijk', 10)).toEqual(['abcdefghij', 'k'])
+    expect(foldLine('abcdefghij', 5)).toEqual(['abcde', 'fghij'])
+    expect(foldLine('hello world foo', 10)).toEqual(['hello worl', 'd foo'])
+    expect(foldLine('ab', 1)).toEqual(['a', 'b'])
+    expect(foldLine('caféxy', 4)).toEqual(['café', 'xy'])
+    expect(foldLine('a😀bc', 3)).toEqual(['a😀b', 'c'])
+    expect(foldLine('hello\tworld', 10)).toEqual(['hello\two', 'rld'])
+    expect(foldLine('a\tb', 8)).toEqual(['a\t', 'b'])
+    expect(foldLine('a\tb', 9)).toEqual(['a\tb'])
+
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('fold about.txt')).toEqual(
+      folded(aboutText, DEFAULT_FOLD_WIDTH),
+    )
+    expect(outputLines('fold about.txt')[0]).toBe(about.name)
+    expect(outputLines('fold about.txt')).toContain(
+      'Toronto-based Computer Science student at Toronto Metropolitan University (TMU),',
+    )
+    expect(outputLines('fold   about.txt')).toEqual(outputLines('fold about.txt'))
+    expect(runLine('  fold   about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  fold   about.txt  ',
+      cwd: '',
+    })
+    expect(outputLines('fold about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('fold about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('fold about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('fold resume.txt', 'mono')).toBeNull()
+
+    const resumeText = outputLines('cat resume.txt')
+    const blank = resumeText.findIndex((line) => line === '')
+    expect(blank).toBeGreaterThan(0)
+    expect(outputLines('fold resume.txt')).toEqual(resumeText)
+    expect(outputLines('fold resume.txt')[blank]).toBe('')
+    expect(outputLines('fold -w 20 resume.txt')).toEqual(folded(resumeText, 20))
+    expect(outputLines('fold -w20 resume.txt')).toEqual(
+      outputLines('fold -w 20 resume.txt'),
+    )
+    expect(outputLines('fold -w 08 about.txt')).toEqual(
+      folded(aboutText, 8),
+    )
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`fold ${path}`)).toEqual(
+        folded(text, DEFAULT_FOLD_WIDTH),
+      )
+      expect(outputLines(`fold -w 40 ${path}`)).toEqual(folded(text, 40))
+      expect(
+        outputLines(`fold -w 40 ${path}`).every((line) => line.length <= 40),
+      ).toBe(true)
+    }
+  })
+
+  it('breaks at blanks with -s and falls back to a hard wrap', () => {
+    expect(foldLine('hello world foo', 10, true)).toEqual([
+      'hello ',
+      'world foo',
+    ])
+    expect(foldLine('hello world', 5, true)).toEqual(['hello', ' ', 'world'])
+    expect(foldLine('hello world', 6, true)).toEqual(['hello ', 'world'])
+    expect(foldLine('abcdefghijk', 10, true)).toEqual(['abcdefghij', 'k'])
+    expect(foldLine('hello     world', 10, true)).toEqual([
+      'hello     ',
+      'world',
+    ])
+    expect(foldLine('one two three four', 10, true)).toEqual([
+      'one two ',
+      'three four',
+    ])
+    expect(foldLine('hello ', 5, true)).toEqual(['hello', ' '])
+    expect(foldLine('  ab', 3, true)).toEqual(['  ', 'ab'])
+    expect(foldLine('', 10, true)).toEqual([''])
+    expect(foldLine('short', 80, true)).toEqual(['short'])
+    expect(foldLine('hello\tworld foo', 10, true)).toEqual([
+      'hello\t',
+      'world foo',
+    ])
+    expect(foldLine('a\tb c', 9, true)).toEqual(['a\t', 'b c'])
+
+    expect(outputLines('echo hello world foo | fold -w 10 -s')).toEqual([
+      'hello ',
+      'world foo',
+    ])
+    expect(outputLines('echo hello world foo | fold -w10 -s')).toEqual([
+      'hello ',
+      'world foo',
+    ])
+    expect(outputLines('echo hello world foo | fold -sw 10')).toEqual([
+      'hello ',
+      'world foo',
+    ])
+    expect(outputLines('echo hello world foo | fold -sw10')).toEqual([
+      'hello ',
+      'world foo',
+    ])
+    expect(outputLines('echo hello world foo | fold -s -w 10')).toEqual([
+      'hello ',
+      'world foo',
+    ])
+    expect(outputLines('echo abcdefghijk | fold -w 10 -s')).toEqual([
+      'abcdefghij',
+      'k',
+    ])
+    expect(outputLines('echo hello world | fold -w 5 -s')).toEqual([
+      'hello',
+      ' ',
+      'world',
+    ])
+
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('fold -s about.txt')).toEqual(
+      folded(aboutText, DEFAULT_FOLD_WIDTH, true),
+    )
+    expect(outputLines('fold -s -w 40 about.txt')).toEqual(
+      folded(aboutText, 40, true),
+    )
+    expect(outputLines('fold -s about.txt')).toContain(
+      'Toronto-based Computer Science student at Toronto Metropolitan University ',
+    )
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`fold -s -w 24 ${path}`)).toEqual(
+        folded(text, 24, true),
+      )
+    }
+  })
+
+  it('prints several files in order and keeps going after a bad path', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+
+    expect(outputLines('fold -w 40 about.txt resume.txt')).toEqual([
+      ...folded(aboutText, 40),
+      ...folded(resumeText, 40),
+    ])
+    expect(outputLines('fold -w 40 resume.txt about.txt')).toEqual([
+      ...folded(resumeText, 40),
+      ...folded(aboutText, 40),
+    ])
+    expect(outputLines('fold -w 40 about.txt projects resume.txt')).toEqual([
+      ...folded(aboutText, 40),
+      'fold: projects: Is a directory',
+      ...folded(resumeText, 40),
+    ])
+    expect(outputLines('fold -w 40 nope about.txt')).toEqual([
+      'fold: nope: No such file or directory',
+      ...folded(aboutText, 40),
+    ])
+    expect(outputLines('  fold   -w   40   about.txt   resume.txt  ')).toEqual(
+      outputLines('fold -w 40 about.txt resume.txt'),
+    )
+    expect(outputLines('fold about.txt -w 40')).toEqual(
+      outputLines('fold -w 40 about.txt'),
+    )
+  })
+
+  it('resolves a path from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('fold -w 40 ../about.txt', 'projects')).toEqual(
+      folded(aboutText, 40),
+    )
+    expect(outputLines('fold -w 40 ~/about.txt')).toEqual(folded(aboutText, 40))
+    expect(outputLines('fold -w 40 /about.txt', 'projects')).toEqual(
+      folded(aboutText, 40),
+    )
+    expect(outputLines('fold -w 40 projects/../about.txt')).toEqual(
+      folded(aboutText, 40),
+    )
+    expect(outputLines('fold ~/resume.txt', 'projects')).toEqual(
+      outputLines('fold resume.txt'),
+    )
+    expect(outputLines('fold about.txt', 'projects')).toEqual([
+      'fold: about.txt: No such file or directory',
+    ])
+    expect(cwdAfter('fold ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('fold nope', 'projects')).toBe('projects')
+  })
+
+  it('folds piped input when no path is given', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('cat about.txt | fold')).toEqual(
+      folded(aboutText, DEFAULT_FOLD_WIDTH),
+    )
+    expect(outputLines('cat about.txt | fold -w 40')).toEqual(
+      folded(aboutText, 40),
+    )
+    expect(outputLines('echo hello world foo | fold -w 10')).toEqual([
+      'hello worl',
+      'd foo',
+    ])
+    expect(outputLines('echo hello | fold')).toEqual(['hello'])
+    expect(outputLines('echo hello world | fold -w 5')).toEqual([
+      'hello',
+      ' worl',
+      'd',
+    ])
+    expect(outputLines('echo | fold')).toEqual([''])
+    expect(outputLines('echo caféxy | fold -w 4')).toEqual(['café', 'xy'])
+    expect(outputLines('echo a😀bc | fold -w 3')).toEqual(['a😀b', 'c'])
+    expect(outputLines('ls | fold -w 4')).toEqual(
+      folded(outputLines('ls'), 4),
+    )
+    expect(outputLines('grep nope about.txt | fold')).toEqual([])
+    expect(outputLines('echo nope | fold about.txt')).toEqual(
+      outputLines('fold about.txt'),
+    )
+    expect(outputLines('fold -w 40 about.txt projects | wc -l')).toEqual([
+      ...folded(aboutText, 40),
+      'fold: projects: Is a directory',
+    ])
+    expect(outputLines('fold nope | wc -l')).toEqual([
+      'fold: nope: No such file or directory',
+    ])
+    expect(outputLines('cat about.txt | fold -x')).toEqual([
+      "fold: invalid option -- 'x'",
+    ])
+    expect(outputLines('seq 1 3 | fold')).toEqual(['1', '2', '3'])
+    expect(outputLines('echo hello world | fold -w 5 | tac')).toEqual([
+      'd',
+      ' worl',
+      'hello',
+    ])
+    expect(cwdAfter('cat about.txt | fold', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | fold', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | fold', 'amber')).toBeNull()
+  })
+
+  it('reports a missing operand, a bad width, a bad option, a missing path, and a directory', () => {
+    expect(outputLines('fold')).toEqual(['fold: missing operand'])
+    expect(outputLines('fold --')).toEqual(['fold: missing operand'])
+    expect(outputLines('fold -s')).toEqual(['fold: missing operand'])
+    expect(outputLines('fold -w 10')).toEqual(['fold: missing operand'])
+    expect(outputLines('fold -w')).toEqual([
+      "fold: option requires an argument -- 'w'",
+    ])
+    expect(outputLines('fold -sw')).toEqual([
+      "fold: option requires an argument -- 'w'",
+    ])
+    expect(outputLines('fold -w 0 about.txt')).toEqual([
+      "fold: invalid number of columns: '0'",
+    ])
+    expect(outputLines('fold -w0 about.txt')).toEqual([
+      "fold: invalid number of columns: '0'",
+    ])
+    expect(outputLines('fold -w -1 about.txt')).toEqual([
+      "fold: invalid number of columns: '-1'",
+    ])
+    expect(outputLines('fold -w foo about.txt')).toEqual([
+      "fold: invalid number of columns: 'foo'",
+    ])
+    expect(outputLines('fold -w 1.5 about.txt')).toEqual([
+      "fold: invalid number of columns: '1.5'",
+    ])
+    expect(outputLines('fold -w +2 about.txt')).toEqual([
+      "fold: invalid number of columns: '+2'",
+    ])
+    expect(outputLines('fold -ws 10 about.txt')).toEqual([
+      "fold: invalid number of columns: 's'",
+    ])
+    expect(outputLines('fold -x about.txt')).toEqual([
+      "fold: invalid option -- 'x'",
+    ])
+    expect(outputLines('fold -b about.txt')).toEqual([
+      "fold: invalid option -- 'b'",
+    ])
+    expect(outputLines('fold -sx about.txt')).toEqual([
+      "fold: invalid option -- 'x'",
+    ])
+    expect(outputLines('fold about.txt -z')).toEqual([
+      "fold: invalid option -- 'z'",
+    ])
+    expect(outputLines('fold nope')).toEqual([
+      'fold: nope: No such file or directory',
+    ])
+    expect(outputLines('fold -- -w')).toEqual([
+      'fold: -w: No such file or directory',
+    ])
+    expect(outputLines('fold -- about.txt')).toEqual(outputLines('fold about.txt'))
+    expect(outputLines('fold projects')).toEqual([
+      'fold: projects: Is a directory',
+    ])
+    expect(outputLines('fold projects/')).toEqual([
+      'fold: projects/: Is a directory',
+    ])
+    expect(outputLines('fold about.txt/')).toEqual([
+      'fold: about.txt/: Not a directory',
+    ])
+    expect(outputLines('fold about.txt/extra')).toEqual([
+      'fold: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('FOLD')).toEqual(['command not found: FOLD'])
+    expect(outputLines('fold | wc -l')).toEqual(['fold: missing operand'])
+    expect(outputLines('echo hi | fold -w 0 | wc -l')).toEqual([
+      "fold: invalid number of columns: '0'",
+    ])
+    expect(cwdAfter('fold -w 0 about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('fold -x', 'mono')).toBe('mono')
+    expect(themeToStore('fold about.txt', 'amber')).toBeNull()
+    expect(outputLines('fold nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists fold in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'fold')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Wrap lines to a maximum width')
+    expect(outputLines('help')).toContain(
+      `${'fold'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man fold')
+    expect(page).toEqual(manCommand(['fold']))
+    expect(page).toContain('    fold — Wrap lines to a maximum width')
+    expect(page).toContain('    fold [-s] [-w WIDTH] [file...]')
+    expect(page.join('\n')).toContain('80')
+    expect(page.join('\n')).toContain('piped input')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
 describe('man', () => {
   it('prints the manual page and keeps the directory and theme', () => {
     expect(runLine('man cd')[0]).toEqual({
@@ -4549,7 +4896,7 @@ describe('pipelines', () => {
   it('notes pipes in the manual pages for help and the text filters', () => {
     expect(outputLines('man help').join('\n')).toContain('syntax error')
     expect(outputLines('man help').join('\n')).toContain('|')
-    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'nl', 'rev', 'tac', 'cut', 'tr']) {
+    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'nl', 'rev', 'tac', 'cut', 'tr', 'fold']) {
       expect(outputLines(`man ${name}`).join('\n')).toContain('piped input')
     }
   })

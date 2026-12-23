@@ -1400,6 +1400,87 @@ describe('path completion', () => {
     })
   })
 
+  it('completes fold and its path argument', () => {
+    expect(completeCommand('fo')).toEqual({
+      line: 'fold ',
+      matches: ['fold'],
+    })
+
+    expect(completeCommand('fold')).toEqual({
+      line: 'fold ',
+      matches: ['fold'],
+    })
+
+    expect(completeCommand('fold ab')).toEqual({
+      line: 'fold about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('fold -w 40 ab')).toEqual({
+      line: 'fold -w 40 about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('fold -s -w 10 pro')).toEqual({
+      line: 'fold -s -w 10 projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('fold -w40 pro')).toEqual({
+      line: 'fold -w40 projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('fold ')).toEqual({
+      line: 'fold ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('fold projects/c')).toEqual({
+      line: 'fold projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('fold c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'fold code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('fold ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'fold ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('fold ~/ab')).toEqual({
+      line: 'fold ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('fold zz')).toEqual({
+      line: 'fold zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man fo')).toEqual({
+      line: 'man fold ',
+      matches: ['fold'],
+    })
+
+    expect(completeCommand('man fold')).toEqual({
+      line: 'man fold ',
+      matches: ['fold'],
+    })
+
+    expect(completeCommand('man f')).toEqual({
+      line: 'man f',
+      matches: ['fold', 'find'],
+    })
+  })
+
   it('completes find and its path argument', () => {
     const projectFiles = [...projects]
       .map((project) => `${project.name}.txt`)

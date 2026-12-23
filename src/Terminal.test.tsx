@@ -1437,4 +1437,40 @@ describe('Terminal', () => {
       'Print a sequence of numbers',
     )
   })
+
+  it('wraps lines with fold and completes the command and path', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'fo' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'fold ')
+
+    fireEvent.change(input, { target: { value: 'fold ab' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'fold about.txt')
+
+    runCommand(input, 'echo hello world foo | fold -w 10 -s')
+    expect(outputTexts().slice(-2)).toEqual(['hello ', 'world foo'])
+
+    runCommand(input, 'echo hello world foo | fold -w 10')
+    expect(outputTexts().slice(-2)).toEqual(['hello worl', 'd foo'])
+
+    runCommand(input, 'fold about.txt')
+    expect(screen.getByText(about.name)).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Toronto-based Computer Science student at Toronto Metropolitan University (TMU),',
+      ),
+    ).toBeTruthy()
+
+    runCommand(input, 'fold projects')
+    expect(screen.getByText('fold: projects: Is a directory')).toBeTruthy()
+    runCommand(input, 'fold')
+    expect(screen.getByText('fold: missing operand')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Wrap lines to a maximum width',
+    )
+  })
 })
