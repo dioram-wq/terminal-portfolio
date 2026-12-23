@@ -18,6 +18,7 @@ export const COMMANDS = [
   { name: 'cut', description: 'Select characters or fields from each line' },
   { name: 'tr', description: 'Translate or delete characters' },
   { name: 'seq', description: 'Print a sequence of numbers' },
+  { name: 'fold', description: 'Wrap lines to a maximum width' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },

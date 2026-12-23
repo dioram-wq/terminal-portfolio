@@ -1416,8 +1416,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('f')).toEqual({
-      line: 'find ',
-      matches: ['find'],
+      line: 'f',
+      matches: ['fold', 'find'],
     })
 
     expect(completeCommand('find ab')).toEqual({

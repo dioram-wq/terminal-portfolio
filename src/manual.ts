@@ -143,6 +143,13 @@ const PAGES = {
       '-w pads with leading zeros to the width of FIRST and LAST, keeping a minus sign in front. -s joins the numbers with SEP. A missing operand, a non-integer, a zero increment, an unknown flag, or a range longer than 1000 numbers prints a shell error. seq does not read a file or a pipe.',
     ],
   },
+  fold: {
+    synopsis: 'fold [-s] [-w WIDTH] [file...]',
+    description: [
+      'Wrap each line to fit in WIDTH columns. The default width is 80. A tab advances to the next multiple of 8.',
+      '-s breaks after the last blank that fits, keeping that blank at the end of the segment, and falls back to a hard break when the segment has no blank. A missing path, a directory, a missing -w argument, or a width that is not a positive integer prints a shell error. With no file, read piped input.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [

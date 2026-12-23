@@ -20,6 +20,7 @@ import {
   revLines,
   tacLines,
   cutLines,
+  foldLines,
   trLines,
   tailLines,
   treeLines,
@@ -161,6 +162,10 @@ function runCommand(
   }
   if (name === 'seq') {
     const result = seqLines(args)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'fold') {
+    const result = foldLines(args, cwd, input)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

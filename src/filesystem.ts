@@ -205,7 +205,23 @@ export function formatCwd(cwd: string): string {
 }
 
 function pathError(
-  command: 'ls' | 'cat' | 'cd' | 'tree' | 'wc' | 'head' | 'tail' | 'grep' | 'sort' | 'uniq' | 'nl' | 'rev' | 'tac' | 'cut' | 'find',
+  command:
+    | 'ls'
+    | 'cat'
+    | 'cd'
+    | 'tree'
+    | 'wc'
+    | 'head'
+    | 'tail'
+    | 'grep'
+    | 'sort'
+    | 'uniq'
+    | 'nl'
+    | 'rev'
+    | 'tac'
+    | 'cut'
+    | 'fold'
+    | 'find',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
 ): string {
@@ -1656,6 +1672,213 @@ export function cutLines(
         request.suppress,
       ),
     )
+  }
+
+  return commandOutput(lines, ok)
+}
+
+// fold wraps each stored line cat would print so it fits in WIDTH columns.
+// The default width is 80. A tab advances to the next multiple of 8, a
+// backspace moves one column left, and a carriage return returns to column 0.
+// -s breaks after the last blank (space or tab) that fits, keeping that blank
+// at the end of the wrapped segment, and falls back to a hard break when the
+// segment has no blank. A character that does not fit is still written when
+// it is the first one on the line. Several files are printed in order. A
+// missing path or a directory is an error in that place. With no path, a
+// pipeline's printed lines are folded.
+export const DEFAULT_FOLD_WIDTH = 80
+const FOLD_TAB_STOP = 8
+
+function foldCharColumns(char: string, column: number): number {
+  if (char === '\t') {
+    return FOLD_TAB_STOP - (column % FOLD_TAB_STOP)
+  }
+  if (char === '\b') {
+    return column > 0 ? -1 : 0
+  }
+  if (char === '\r') {
+    return -column
+  }
+  return 1
+}
+
+function foldBlank(char: string): boolean {
+  return char === ' ' || char === '\t'
+}
+
+export function foldLine(
+  line: string,
+  width: number,
+  spaces = false,
+): string[] {
+  const chars = [...line]
+  if (chars.length === 0) {
+    return ['']
+  }
+
+  const segments: string[] = []
+  let start = 0
+
+  while (start < chars.length) {
+    let column = 0
+    let lastBlank = -1
+    let end = start
+
+    while (end < chars.length) {
+      const char = chars[end] ?? ''
+      const next = column + foldCharColumns(char, column)
+      if (next > width && end > start) {
+        break
+      }
+      column = next < 0 ? 0 : next
+      if (foldBlank(char)) {
+        lastBlank = end
+      }
+      end += 1
+    }
+
+    if (end === chars.length) {
+      segments.push(chars.slice(start).join(''))
+      break
+    }
+
+    if (spaces && lastBlank >= start) {
+      segments.push(chars.slice(start, lastBlank + 1).join(''))
+      start = lastBlank + 1
+      continue
+    }
+
+    segments.push(chars.slice(start, end).join(''))
+    start = end
+  }
+
+  return segments
+}
+
+function foldText(
+  lines: readonly string[],
+  width: number,
+  spaces: boolean,
+): string[] {
+  return lines.flatMap((line) => foldLine(line, width, spaces))
+}
+
+function parseFoldWidth(
+  value: string,
+): { ok: true; width: number } | { ok: false; message: string } {
+  if (!/^\d+$/.test(value)) {
+    return {
+      ok: false,
+      message: `fold: invalid number of columns: '${value}'`,
+    }
+  }
+  const width = Number(value)
+  if (!Number.isSafeInteger(width) || width < 1) {
+    return {
+      ok: false,
+      message: `fold: invalid number of columns: '${value}'`,
+    }
+  }
+  return { ok: true, width }
+}
+
+function parseFoldArgs(
+  args: readonly string[],
+):
+  | { ok: true; width: number; spaces: boolean; paths: string[] }
+  | { ok: false; message: string } {
+  let width = DEFAULT_FOLD_WIDTH
+  let spaces = false
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? ''
+
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      let cursor = 1
+      while (cursor < arg.length) {
+        const flag = arg[cursor] ?? ''
+        if (flag === 's') {
+          spaces = true
+          cursor += 1
+          continue
+        }
+        if (flag !== 'w') {
+          return { ok: false, message: `fold: invalid option -- '${flag}'` }
+        }
+
+        const inline = arg.slice(cursor + 1)
+        let value: string
+        if (inline !== '') {
+          value = inline
+          cursor = arg.length
+        } else {
+          const next = args[index + 1]
+          if (next === undefined) {
+            return {
+              ok: false,
+              message: "fold: option requires an argument -- 'w'",
+            }
+          }
+          value = next
+          index += 1
+          cursor = arg.length
+        }
+
+        const parsed = parseFoldWidth(value)
+        if (!parsed.ok) {
+          return parsed
+        }
+        width = parsed.width
+      }
+      continue
+    }
+
+    paths.push(arg)
+  }
+
+  return { ok: true, width, spaces, paths }
+}
+
+export function foldLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
+  const request = parseFoldArgs(args)
+  if (!request.ok) {
+    return commandOutput([request.message], false)
+  }
+
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput(['fold: missing operand'], false)
+    }
+    return commandOutput(foldText(input, request.width, request.spaces))
+  }
+
+  const lines: string[] = []
+  let ok = true
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      ok = false
+      lines.push(pathError('fold', target, found.reason))
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      ok = false
+      lines.push(pathError('fold', target, 'directory'))
+      continue
+    }
+    lines.push(...foldText(found.node.lines, request.width, request.spaces))
   }
 
   return commandOutput(lines, ok)
