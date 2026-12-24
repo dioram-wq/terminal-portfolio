@@ -9,7 +9,11 @@ import {
   cutCharacters,
   cutFields,
   DEFAULT_FOLD_WIDTH,
+  DEFAULT_PASTE_DELIMITERS,
   foldLine,
+  pasteColumns,
+  pasteLines,
+  pasteSerial,
   nlNumberWidth,
   numberLines,
   parseCutList,
@@ -4651,6 +4655,304 @@ describe('fold', () => {
   })
 })
 
+function pasted(
+  columns: readonly (readonly string[])[],
+  delimiters: readonly string[] = DEFAULT_PASTE_DELIMITERS,
+): string[] {
+  return pasteColumns(columns, delimiters)
+}
+
+describe('paste', () => {
+  const files = [
+    'about.txt',
+    'resume.txt',
+    ...projects.map((project) => `projects/${project.name}.txt`),
+  ]
+
+  it('merges corresponding lines with a tab and pads shorter files', () => {
+    expect(DEFAULT_PASTE_DELIMITERS).toEqual(['\t'])
+    expect(pasteColumns([])).toEqual([])
+    expect(pasteColumns([[]])).toEqual([])
+    expect(pasteColumns([['a', 'b']])).toEqual(['a', 'b'])
+    expect(pasteColumns([['a', 'b'], ['x']])).toEqual(['a\tx', 'b\t'])
+    expect(pasteColumns([['a'], ['x', 'y', 'z']])).toEqual([
+      'a\tx',
+      '\ty',
+      '\tz',
+    ])
+    expect(pasteColumns([['a', 'b'], ['x', 'y'], ['1']])).toEqual([
+      'a\tx\t1',
+      'b\ty\t',
+    ])
+    expect(pasteColumns([['', 'a'], ['x', '']])).toEqual(['\tx', 'a\t'])
+
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('paste about.txt')).toEqual(aboutText)
+    expect(outputLines('paste about.txt')[0]).toBe(about.name)
+    expect(outputLines('paste   about.txt')).toEqual(
+      outputLines('paste about.txt'),
+    )
+    expect(runLine('  paste   about.txt  ')[0]).toEqual({
+      kind: 'echo',
+      line: '  paste   about.txt  ',
+      cwd: '',
+    })
+    expect(outputLines('paste about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+    expect(cwdAfter('paste about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('paste about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('paste resume.txt', 'mono')).toBeNull()
+
+    expect(outputLines('paste about.txt about.txt')).toEqual(
+      pasted([aboutText, aboutText]),
+    )
+    expect(outputLines('paste about.txt about.txt')[0]).toBe(
+      `${about.name}\t${about.name}`,
+    )
+
+    const resumeText = outputLines('cat resume.txt')
+    expect(resumeText.length).toBeGreaterThan(aboutText.length)
+    expect(outputLines('paste about.txt resume.txt')).toEqual(
+      pasted([aboutText, resumeText]),
+    )
+    expect(outputLines('paste resume.txt about.txt')).toEqual(
+      pasted([resumeText, aboutText]),
+    )
+    expect(outputLines('paste about.txt resume.txt')[aboutText.length]).toBe(
+      `\t${resumeText[aboutText.length]}`,
+    )
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`paste ${path}`)).toEqual(text)
+      expect(outputLines(`paste ${path} ${path}`)).toEqual(pasted([text, text]))
+    }
+  })
+
+  it('joins with -d and cycles a delimiter list, including an empty list', () => {
+    expect(pasteColumns([['a', 'b'], ['x', 'y']], [','])).toEqual([
+      'a,x',
+      'b,y',
+    ])
+    expect(pasteColumns([['a'], ['x'], ['1']], [',', ';'])).toEqual(['a,x;1'])
+    expect(pasteColumns([['a'], ['x'], ['1'], ['z']], [',', ';'])).toEqual([
+      'a,x;1,z',
+    ])
+    expect(pasteColumns([['a'], ['x']], [])).toEqual(['ax'])
+    expect(pasteSerial(['a', 'b', 'c'], [',', ';'])).toEqual(['a,b;c'])
+    expect(pasteSerial(['a', 'b', 'c', 'd'], [',', ';'])).toEqual(['a,b;c,d'])
+    expect(pasteSerial(['a', 'b'], [])).toEqual(['ab'])
+    expect(pasteSerial([])).toEqual([])
+    expect(pasteSerial(['only'])).toEqual(['only'])
+
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+    expect(outputLines('paste -d , about.txt about.txt')).toEqual(
+      pasted([aboutText, aboutText], [',']),
+    )
+    expect(outputLines('paste -d, about.txt about.txt')).toEqual(
+      outputLines('paste -d , about.txt about.txt'),
+    )
+    expect(outputLines('paste -d ,; about.txt about.txt resume.txt')).toEqual(
+      pasted([aboutText, aboutText, resumeText], [',', ';']),
+    )
+    expect(outputLines('paste about.txt about.txt -d ,')).toEqual(
+      outputLines('paste -d , about.txt about.txt'),
+    )
+    expect(pasteLines(['-d', '', 'about.txt', 'about.txt'])).toEqual({
+      ok: true,
+      lines: pasted([aboutText, aboutText], []),
+    })
+    expect(pasteLines(['-d', '', '-s', 'about.txt'])).toEqual({
+      ok: true,
+      lines: pasteSerial(aboutText, []),
+    })
+    expect(outputLines('echo a | paste -d ,')).toEqual(['a'])
+    expect(outputLines('seq 1 3 | paste -s -d ,')).toEqual(['1,2,3'])
+    expect(outputLines('seq 1 3 | paste -s -d ,;')).toEqual(['1,2;3'])
+    expect(outputLines('seq 1 4 | paste -s -d,;')).toEqual(['1,2;3,4'])
+    expect(outputLines('seq 1 3 | paste -sd ,')).toEqual(['1,2,3'])
+    expect(outputLines('seq 1 3 | paste -sd,')).toEqual(['1,2,3'])
+  })
+
+  it('joins every line of each file with -s', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+
+    expect(outputLines('paste -s about.txt')).toEqual(pasteSerial(aboutText))
+    expect(outputLines('paste -s about.txt')[0]).toBe(aboutText.join('\t'))
+    expect(outputLines('paste -s -d , about.txt')).toEqual(
+      pasteSerial(aboutText, [',']),
+    )
+    expect(outputLines('paste -s about.txt resume.txt')).toEqual([
+      ...pasteSerial(aboutText),
+      ...pasteSerial(resumeText),
+    ])
+    expect(outputLines('paste -s resume.txt about.txt')).toEqual([
+      ...pasteSerial(resumeText),
+      ...pasteSerial(aboutText),
+    ])
+    expect(outputLines('paste about.txt -s')).toEqual(
+      outputLines('paste -s about.txt'),
+    )
+
+    for (const path of files) {
+      const text = outputLines(`cat ${path}`)
+      expect(outputLines(`paste -s ${path}`)).toEqual(pasteSerial(text))
+      expect(outputLines(`paste -s -d , ${path}`)).toEqual(
+        pasteSerial(text, [',']),
+      )
+    }
+  })
+
+  it('prints errors for a bad path and still merges the files that were read', () => {
+    const aboutText = outputLines('cat about.txt')
+    const resumeText = outputLines('cat resume.txt')
+
+    expect(outputLines('paste about.txt projects resume.txt')).toEqual([
+      'paste: projects: Is a directory',
+      ...pasted([aboutText, resumeText]),
+    ])
+    expect(outputLines('paste nope about.txt')).toEqual([
+      'paste: nope: No such file or directory',
+      ...aboutText,
+    ])
+    expect(outputLines('paste -s about.txt projects resume.txt')).toEqual([
+      'paste: projects: Is a directory',
+      ...pasteSerial(aboutText),
+      ...pasteSerial(resumeText),
+    ])
+    expect(outputLines('  paste   about.txt   resume.txt  ')).toEqual(
+      outputLines('paste about.txt resume.txt'),
+    )
+  })
+
+  it('resolves a path from the current directory', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('paste ../about.txt', 'projects')).toEqual(aboutText)
+    expect(outputLines('paste ~/about.txt')).toEqual(aboutText)
+    expect(outputLines('paste /about.txt', 'projects')).toEqual(aboutText)
+    expect(outputLines('paste projects/../about.txt')).toEqual(aboutText)
+    expect(outputLines('paste ~/resume.txt', 'projects')).toEqual(
+      outputLines('paste resume.txt'),
+    )
+    expect(outputLines('paste about.txt', 'projects')).toEqual([
+      'paste: about.txt: No such file or directory',
+    ])
+    expect(cwdAfter('paste ../about.txt', 'projects')).toBe('projects')
+    expect(cwdAfter('paste nope', 'projects')).toBe('projects')
+  })
+
+  it('reads piped input when no path is given', () => {
+    const aboutText = outputLines('cat about.txt')
+    expect(outputLines('cat about.txt | paste')).toEqual(aboutText)
+    expect(outputLines('echo hello | paste')).toEqual(['hello'])
+    expect(outputLines('echo | paste')).toEqual([''])
+    expect(outputLines('ls | paste')).toEqual(outputLines('ls'))
+    expect(outputLines('grep nope about.txt | paste')).toEqual([])
+    expect(outputLines('seq 1 3 | paste')).toEqual(['1', '2', '3'])
+    expect(outputLines('seq 1 3 | paste -s')).toEqual(['1\t2\t3'])
+    expect(outputLines('echo hello | paste -s')).toEqual(['hello'])
+    expect(outputLines('echo | paste -s')).toEqual([''])
+    expect(outputLines('grep nope about.txt | paste -s')).toEqual([])
+    expect(outputLines('echo nope | paste about.txt')).toEqual(aboutText)
+    expect(outputLines('cat about.txt | paste -s -d ,')).toEqual(
+      pasteSerial(aboutText, [',']),
+    )
+    expect(outputLines('paste about.txt projects | wc -l')).toEqual([
+      'paste: projects: Is a directory',
+      ...aboutText,
+    ])
+    expect(outputLines('paste nope | wc -l')).toEqual([
+      'paste: nope: No such file or directory',
+    ])
+    expect(outputLines('cat about.txt | paste -x')).toEqual([
+      "paste: invalid option -- 'x'",
+    ])
+    expect(outputLines('seq 1 3 | paste -s | tac')).toEqual(['1\t2\t3'])
+    expect(cwdAfter('cat about.txt | paste', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | paste', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | paste', 'amber')).toBeNull()
+  })
+
+  it('reports a missing operand, a bad option, a missing path, and a directory', () => {
+    expect(outputLines('paste')).toEqual(['paste: missing operand'])
+    expect(outputLines('paste --')).toEqual(['paste: missing operand'])
+    expect(outputLines('paste -s')).toEqual(['paste: missing operand'])
+    expect(outputLines('paste -d ,')).toEqual(['paste: missing operand'])
+    expect(outputLines('paste -d')).toEqual([
+      "paste: option requires an argument -- 'd'",
+    ])
+    expect(outputLines('paste -sd')).toEqual([
+      "paste: option requires an argument -- 'd'",
+    ])
+    expect(outputLines('paste -x about.txt')).toEqual([
+      "paste: invalid option -- 'x'",
+    ])
+    expect(outputLines('paste -b about.txt')).toEqual([
+      "paste: invalid option -- 'b'",
+    ])
+    expect(outputLines('paste -sx about.txt')).toEqual([
+      "paste: invalid option -- 'x'",
+    ])
+    expect(outputLines('paste about.txt -z')).toEqual([
+      "paste: invalid option -- 'z'",
+    ])
+    expect(outputLines('paste nope')).toEqual([
+      'paste: nope: No such file or directory',
+    ])
+    expect(outputLines('paste -- -d')).toEqual([
+      'paste: -d: No such file or directory',
+    ])
+    expect(outputLines('paste -- about.txt')).toEqual(
+      outputLines('paste about.txt'),
+    )
+    expect(outputLines('paste projects')).toEqual([
+      'paste: projects: Is a directory',
+    ])
+    expect(outputLines('paste projects/')).toEqual([
+      'paste: projects/: Is a directory',
+    ])
+    expect(outputLines('paste about.txt/')).toEqual([
+      'paste: about.txt/: Not a directory',
+    ])
+    expect(outputLines('paste about.txt/extra')).toEqual([
+      'paste: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('PASTE')).toEqual(['command not found: PASTE'])
+    expect(outputLines('paste | wc -l')).toEqual(['paste: missing operand'])
+    expect(outputLines('echo hi | paste -d | wc -l')).toEqual([
+      "paste: option requires an argument -- 'd'",
+    ])
+    expect(cwdAfter('paste -d', 'projects')).toBe('projects')
+    expect(themeAfter('paste -x', 'mono')).toBe('mono')
+    expect(themeToStore('paste about.txt', 'amber')).toBeNull()
+    expect(outputLines('paste nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists paste in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'paste')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Merge lines of files')
+    expect(outputLines('help')).toContain(
+      `${'paste'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man paste')
+    expect(page).toEqual(manCommand(['paste']))
+    expect(page).toContain('    paste — Merge lines of files')
+    expect(page).toContain('    paste [-s] [-d DELIM] [file...]')
+    expect(page.join('\n')).toContain('tab')
+    expect(page.join('\n')).toContain('piped input')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
 describe('man', () => {
   it('prints the manual page and keeps the directory and theme', () => {
     expect(runLine('man cd')[0]).toEqual({
@@ -4896,7 +5198,7 @@ describe('pipelines', () => {
   it('notes pipes in the manual pages for help and the text filters', () => {
     expect(outputLines('man help').join('\n')).toContain('syntax error')
     expect(outputLines('man help').join('\n')).toContain('|')
-    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'nl', 'rev', 'tac', 'cut', 'tr', 'fold']) {
+    for (const name of ['head', 'tail', 'wc', 'grep', 'sort', 'uniq', 'nl', 'rev', 'tac', 'cut', 'tr', 'fold', 'paste']) {
       expect(outputLines(`man ${name}`).join('\n')).toContain('piped input')
     }
   })

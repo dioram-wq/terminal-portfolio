@@ -1473,4 +1473,35 @@ describe('Terminal', () => {
       'Wrap lines to a maximum width',
     )
   })
+
+  it('merges lines with paste and completes the command and path', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'pas' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'paste ')
+
+    fireEvent.change(input, { target: { value: 'paste ab' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'paste about.txt')
+
+    runCommand(input, 'seq 1 3 | paste -s -d ,')
+    expect(screen.getByText('1,2,3')).toBeTruthy()
+
+    runCommand(input, 'paste about.txt about.txt')
+    expect(screen.getByRole('log').textContent).toContain(
+      `${about.name}\t${about.name}`,
+    )
+
+    runCommand(input, 'paste about.txt')
+    expect(screen.getByText(about.name)).toBeTruthy()
+
+    runCommand(input, 'paste projects')
+    expect(screen.getByText('paste: projects: Is a directory')).toBeTruthy()
+    runCommand(input, 'paste')
+    expect(screen.getByText('paste: missing operand')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain('Merge lines of files')
+  })
 })

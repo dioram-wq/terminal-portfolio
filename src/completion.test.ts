@@ -1481,6 +1481,87 @@ describe('path completion', () => {
     })
   })
 
+  it('completes paste and its path argument', () => {
+    expect(completeCommand('pas')).toEqual({
+      line: 'paste ',
+      matches: ['paste'],
+    })
+
+    expect(completeCommand('paste')).toEqual({
+      line: 'paste ',
+      matches: ['paste'],
+    })
+
+    expect(completeCommand('paste ab')).toEqual({
+      line: 'paste about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('paste -d , ab')).toEqual({
+      line: 'paste -d , about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('paste -s -d , pro')).toEqual({
+      line: 'paste -s -d , projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('paste -d, pro')).toEqual({
+      line: 'paste -d, projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('paste ')).toEqual({
+      line: 'paste ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('paste projects/c')).toEqual({
+      line: 'paste projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('paste c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'paste code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('paste ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'paste ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('paste ~/ab')).toEqual({
+      line: 'paste ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('paste zz')).toEqual({
+      line: 'paste zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man pas')).toEqual({
+      line: 'man paste ',
+      matches: ['paste'],
+    })
+
+    expect(completeCommand('man paste')).toEqual({
+      line: 'man paste ',
+      matches: ['paste'],
+    })
+
+    expect(completeCommand('man pa')).toEqual({
+      line: 'man paste ',
+      matches: ['paste'],
+    })
+  })
+
   it('completes find and its path argument', () => {
     const projectFiles = [...projects]
       .map((project) => `${project.name}.txt`)

@@ -44,6 +44,9 @@ describe('manCommand', () => {
       '    seq [-w] [-s SEP] [FIRST [INCREMENT]] LAST',
     )
     expect(manCommand(['fold'])).toContain('    fold [-s] [-w WIDTH] [file...]')
+    expect(manCommand(['paste'])).toContain(
+      '    paste [-s] [-d DELIM] [file...]',
+    )
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
     expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(
