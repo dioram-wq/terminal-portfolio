@@ -21,6 +21,7 @@ import {
   tacLines,
   cutLines,
   foldLines,
+  pasteLines,
   trLines,
   tailLines,
   treeLines,
@@ -166,6 +167,10 @@ function runCommand(
   }
   if (name === 'fold') {
     const result = foldLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'paste') {
+    const result = pasteLines(args, cwd, input)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

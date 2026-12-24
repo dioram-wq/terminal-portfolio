@@ -221,6 +221,7 @@ function pathError(
     | 'tac'
     | 'cut'
     | 'fold'
+    | 'paste'
     | 'find',
   path: string,
   reason: 'missing' | 'not_directory' | 'directory',
@@ -1881,6 +1882,188 @@ export function foldLines(
     lines.push(...foldText(found.node.lines, request.width, request.spaces))
   }
 
+  return commandOutput(lines, ok)
+}
+
+// paste merges corresponding lines of files, joined by a delimiter list that
+// cycles between columns. The default delimiter is a tab. -s joins every line
+// of each file into one line, cycling the same list between those lines. An
+// empty list joins with no separator. A shorter file contributes an empty
+// string for the remaining rows. Several files are merged together. A missing
+// path or a directory is an error in that place, and the files that could be
+// read are still merged. With no path, a pipeline's printed lines are one
+// stream: default mode prints those lines, and -s joins them.
+export const DEFAULT_PASTE_DELIMITERS = ['\t'] as const
+
+function joinPasteParts(
+  parts: readonly string[],
+  delimiters: readonly string[],
+): string {
+  if (parts.length === 0) {
+    return ''
+  }
+
+  let joined = parts[0] ?? ''
+  for (let index = 1; index < parts.length; index += 1) {
+    const delimiter =
+      delimiters.length === 0
+        ? ''
+        : (delimiters[(index - 1) % delimiters.length] ?? '')
+    joined += `${delimiter}${parts[index] ?? ''}`
+  }
+  return joined
+}
+
+export function pasteColumns(
+  columns: readonly (readonly string[])[],
+  delimiters: readonly string[] = DEFAULT_PASTE_DELIMITERS,
+): string[] {
+  if (columns.length === 0) {
+    return []
+  }
+
+  const height = columns.reduce(
+    (longest, column) => Math.max(longest, column.length),
+    0,
+  )
+  const lines: string[] = []
+  for (let row = 0; row < height; row += 1) {
+    lines.push(
+      joinPasteParts(
+        columns.map((column) => column[row] ?? ''),
+        delimiters,
+      ),
+    )
+  }
+  return lines
+}
+
+export function pasteSerial(
+  lines: readonly string[],
+  delimiters: readonly string[] = DEFAULT_PASTE_DELIMITERS,
+): string[] {
+  if (lines.length === 0) {
+    return []
+  }
+  return [joinPasteParts(lines, delimiters)]
+}
+
+function parsePasteArgs(
+  args: readonly string[],
+):
+  | {
+      ok: true
+      serial: boolean
+      delimiters: string[]
+      paths: string[]
+    }
+  | { ok: false; message: string } {
+  let serial = false
+  let delimiters: string[] = [...DEFAULT_PASTE_DELIMITERS]
+  let optionsDone = false
+  const paths: string[] = []
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? ''
+
+    if (!optionsDone && arg === '--') {
+      optionsDone = true
+      continue
+    }
+
+    if (!optionsDone && arg.startsWith('-') && arg.length > 1) {
+      let cursor = 1
+      while (cursor < arg.length) {
+        const flag = arg[cursor] ?? ''
+        if (flag === 's') {
+          serial = true
+          cursor += 1
+          continue
+        }
+        if (flag !== 'd') {
+          return { ok: false, message: `paste: invalid option -- '${flag}'` }
+        }
+
+        const inline = arg.slice(cursor + 1)
+        let value: string
+        if (inline !== '') {
+          value = inline
+          cursor = arg.length
+        } else {
+          const next = args[index + 1]
+          if (next === undefined) {
+            return {
+              ok: false,
+              message: "paste: option requires an argument -- 'd'",
+            }
+          }
+          value = next
+          index += 1
+          cursor = arg.length
+        }
+
+        delimiters = [...value]
+      }
+      continue
+    }
+
+    paths.push(arg)
+  }
+
+  return { ok: true, serial, delimiters, paths }
+}
+
+function pasteFiles(
+  files: readonly (readonly string[])[],
+  serial: boolean,
+  delimiters: readonly string[],
+): string[] {
+  if (serial) {
+    return files.flatMap((lines) => pasteSerial(lines, delimiters))
+  }
+  return pasteColumns(files, delimiters)
+}
+
+export function pasteLines(
+  args: readonly string[],
+  cwd = '',
+  input: readonly string[] | null = null,
+): CommandOutput {
+  const request = parsePasteArgs(args)
+  if (!request.ok) {
+    return commandOutput([request.message], false)
+  }
+
+  if (request.paths.length === 0) {
+    if (input === null) {
+      return commandOutput(['paste: missing operand'], false)
+    }
+    if (request.serial) {
+      return commandOutput(pasteSerial(input, request.delimiters))
+    }
+    return commandOutput([...input])
+  }
+
+  const lines: string[] = []
+  const files: (readonly string[])[] = []
+  let ok = true
+
+  for (const target of request.paths) {
+    const found = lookup(target, cwd)
+    if (!found.ok) {
+      ok = false
+      lines.push(pathError('paste', target, found.reason))
+      continue
+    }
+    if (found.node.kind === 'directory') {
+      ok = false
+      lines.push(pathError('paste', target, 'directory'))
+      continue
+    }
+    files.push(found.node.lines)
+  }
+
+  lines.push(...pasteFiles(files, request.serial, request.delimiters))
   return commandOutput(lines, ok)
 }
 

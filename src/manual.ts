@@ -150,6 +150,13 @@ const PAGES = {
       '-s breaks after the last blank that fits, keeping that blank at the end of the segment, and falls back to a hard break when the segment has no blank. A missing path, a directory, a missing -w argument, or a width that is not a positive integer prints a shell error. With no file, read piped input.',
     ],
   },
+  paste: {
+    synopsis: 'paste [-s] [-d DELIM] [file...]',
+    description: [
+      'Merge corresponding lines of files, joined by a delimiter. The default delimiter is a tab. A shorter file contributes an empty string for the remaining lines.',
+      '-s joins every line of each file into one line. -d sets the delimiter list, which cycles between columns or serial lines, and an empty list joins with no separator. A missing path, a directory, a missing -d argument, or an unknown flag prints a shell error. With no file, read piped input.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [
