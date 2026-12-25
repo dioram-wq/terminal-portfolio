@@ -22,6 +22,7 @@ export const COMMANDS = [
   { name: 'paste', description: 'Merge lines of files' },
   { name: 'diff', description: 'Compare two files line by line' },
   { name: 'comm', description: 'Compare two sorted files line by line' },
+  { name: 'stat', description: 'Show file or directory metadata' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },

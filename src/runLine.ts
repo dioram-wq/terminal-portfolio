@@ -4,6 +4,7 @@ import { COMMANDS, parseCommand } from './commandParser.ts'
 import { dateLines } from './date.ts'
 import { diffLines } from './diff.ts'
 import { seqLines } from './seq.ts'
+import { statLines } from './stat.ts'
 import { manCommand } from './manual.ts'
 import {
   aboutText,
@@ -181,6 +182,10 @@ function runCommand(
   }
   if (name === 'comm') {
     const result = commLines(args, cwd)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'stat') {
+    const result = statLines(args, cwd)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

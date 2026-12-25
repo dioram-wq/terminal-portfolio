@@ -204,6 +204,30 @@ export function storedFile(path: string, cwd = ''): StoredFile {
   return { ok: true, lines: found.node.lines }
 }
 
+export type InspectedPath =
+  | { ok: true; kind: 'file'; lines: readonly string[] }
+  | { ok: true; kind: 'directory'; entries: number }
+  | { ok: false; reason: 'missing' | 'not_directory' }
+
+// inspectPath reports a file's stored lines or a directory's direct entry
+// count. A missing path and a path that walks through a file are reported
+// separately so a caller can print the same shell errors as the other
+// filesystem commands.
+export function inspectPath(path: string, cwd = ''): InspectedPath {
+  const found = lookup(path, cwd)
+  if (!found.ok) {
+    return found
+  }
+  if (found.node.kind === 'directory') {
+    return {
+      ok: true,
+      kind: 'directory',
+      entries: found.node.children.length,
+    }
+  }
+  return { ok: true, kind: 'file', lines: found.node.lines }
+}
+
 export function readDirectory(
   path: string,
   cwd = '',

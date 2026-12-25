@@ -171,6 +171,13 @@ const PAGES = {
       '-1, -2, and -3 suppress those columns. -i ignores case when comparing lines. Combined short flags such as -12 and -12i work. A missing path, a directory, the wrong number of files, or an unknown flag prints a shell error.',
     ],
   },
+  stat: {
+    synopsis: 'stat [-t] path...',
+    description: [
+      'Print metadata for each path: the name, the type, and read-only permissions. A regular file also shows the UTF-8 byte size, the line count, and the word count. A directory shows its entry count.',
+      '-t prints one compact line per path. Paths resolve from the current directory. A missing operand, a missing path, or an unknown flag prints a shell error.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [
