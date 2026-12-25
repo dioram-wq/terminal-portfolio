@@ -49,6 +49,7 @@ describe('manCommand', () => {
     )
     expect(manCommand(['diff'])).toContain('    diff [-uqi] FILE1 FILE2')
     expect(manCommand(['comm'])).toContain('    comm [-123i] FILE1 FILE2')
+    expect(manCommand(['stat'])).toContain('    stat [-t] path...')
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
     expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(

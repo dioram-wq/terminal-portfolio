@@ -4,6 +4,7 @@ import { calendarLines } from './cal.ts'
 import { defaultDateFormat, formatDate } from './date.ts'
 import { commColumns } from './comm.ts'
 import { classicDiff, unifiedDiff } from './diff.ts'
+import { formatStat, utf8ByteLength, wordCount } from './stat.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
 import {
@@ -5330,6 +5331,178 @@ describe('comm', () => {
     expect(page).toContain('    comm [-123i] FILE1 FILE2')
     expect(page.join('\n')).toContain('tab-separated')
     expect(page.join('\n')).toContain('-i ignores case')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('stat', () => {
+  const aboutText = [
+    about.name,
+    about.introduction,
+    about.focus,
+  ]
+  const resumeText = resume.flatMap((section, index) => {
+    const lines = [
+      section.heading,
+      ...section.lines.map((line) => `  ${line}`),
+    ]
+    return index < resume.length - 1 ? [...lines, ''] : lines
+  })
+
+  function fileLines(path: string, lines: readonly string[], terse = false) {
+    return formatStat(
+      {
+        kind: 'file',
+        path,
+        bytes: utf8ByteLength(lines),
+        lines: lines.length,
+        words: wordCount(lines),
+      },
+      terse,
+    )
+  }
+
+  function directoryLines(path: string, entries: number, terse = false) {
+    return formatStat({ kind: 'directory', path, entries }, terse)
+  }
+
+  it('prints metadata for a regular file and a directory', () => {
+    expect(runLine('stat about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'stat about.txt',
+      cwd: '',
+    })
+    expect(outputLines('stat about.txt')).toEqual(fileLines('about.txt', aboutText))
+    expect(outputLines('  stat   about.txt  ')).toEqual(
+      fileLines('about.txt', aboutText),
+    )
+    expect(outputLines('stat about.txt')).toContain('Type: regular file')
+    expect(outputLines('stat about.txt')).toContain('Access: r--r--r--')
+    expect(outputLines('stat resume.txt')).toEqual(
+      fileLines('resume.txt', resumeText),
+    )
+    expect(outputLines('stat projects')).toEqual(directoryLines('projects', 4))
+    expect(outputLines('stat projects')).toContain('Type: directory')
+    expect(outputLines('stat projects')).toContain('Entries: 4')
+    expect(outputLines('stat projects')).toContain('Access: r-xr-xr-x')
+    expect(outputLines('stat .')).toEqual(directoryLines('.', 3))
+    expect(outputLines('stat about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('stat about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('stat about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('stat about.txt', 'mono')).toBeNull()
+  })
+
+  it('resolves relative paths from the root and from ~/projects', () => {
+    expect(outputLines('stat ~/about.txt')).toEqual(
+      fileLines('~/about.txt', aboutText),
+    )
+    expect(outputLines('stat ../about.txt', 'projects')).toEqual(
+      fileLines('../about.txt', aboutText),
+    )
+    expect(outputLines('stat .', 'projects')).toEqual(directoryLines('.', 4))
+    expect(outputLines('stat code-racer.txt', 'projects')).toEqual(
+      fileLines('code-racer.txt', outputLines('cat code-racer.txt', 'projects')),
+    )
+    expect(outputLines('stat /resume.txt', 'projects')).toEqual(
+      fileLines('/resume.txt', resumeText),
+    )
+    expect(outputLines('stat about.txt', 'projects')).toEqual([
+      'stat: about.txt: No such file or directory',
+    ])
+    expect(cwdAfter('stat ../about.txt', 'projects')).toBe('projects')
+  })
+
+  it('prints several paths and a terse summary', () => {
+    expect(outputLines('stat about.txt projects')).toEqual([
+      ...fileLines('about.txt', aboutText),
+      '',
+      ...directoryLines('projects', 4),
+    ])
+    expect(outputLines('stat -t about.txt')).toEqual(
+      fileLines('about.txt', aboutText, true),
+    )
+    expect(outputLines('stat -t about.txt projects')).toEqual([
+      ...fileLines('about.txt', aboutText, true),
+      ...directoryLines('projects', 4, true),
+    ])
+    expect(outputLines('stat about.txt -t')).toEqual(
+      outputLines('stat -t about.txt'),
+    )
+    expect(outputLines('stat -- about.txt')).toEqual(
+      outputLines('stat about.txt'),
+    )
+  })
+
+  it('feeds stat lines to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('stat about.txt | head -n 1')).toEqual(['File: about.txt'])
+    expect(outputLines('stat -t about.txt | wc -l')).toEqual(['1'])
+    expect(outputLines('echo nope | stat about.txt')).toEqual(
+      fileLines('about.txt', aboutText),
+    )
+    expect(outputLines('stat nope | wc -l')).toEqual([
+      'stat: nope: No such file or directory',
+    ])
+    expect(outputLines('cat about.txt | stat -x about.txt')).toEqual([
+      "stat: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('cat about.txt | stat about.txt', 'projects')).toBe(
+      'projects',
+    )
+    expect(themeAfter('echo hi | stat about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | stat about.txt', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a missing operand, a bad path, or a bad flag', () => {
+    expect(outputLines('stat')).toEqual(['stat: missing operand'])
+    expect(outputLines('stat --')).toEqual(['stat: missing operand'])
+    expect(outputLines('stat -t')).toEqual(['stat: missing operand'])
+    expect(outputLines('stat -x about.txt')).toEqual([
+      "stat: invalid option -- 'x'",
+    ])
+    expect(outputLines('stat -tz about.txt')).toEqual([
+      "stat: invalid option -- 'z'",
+    ])
+    expect(outputLines('stat about.txt -l')).toEqual([
+      "stat: invalid option -- 'l'",
+    ])
+    expect(outputLines('stat nope')).toEqual([
+      'stat: nope: No such file or directory',
+    ])
+    expect(outputLines('stat -- -t')).toEqual([
+      'stat: -t: No such file or directory',
+    ])
+    expect(outputLines('stat about.txt/')).toEqual([
+      'stat: about.txt/: Not a directory',
+    ])
+    expect(outputLines('stat about.txt/extra')).toEqual([
+      'stat: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('STAT about.txt')).toEqual(['command not found: STAT'])
+    expect(outputLines('stat | wc -l')).toEqual(['stat: missing operand'])
+    expect(cwdAfter('stat -x', 'projects')).toBe('projects')
+    expect(themeAfter('stat -x', 'mono')).toBe('mono')
+    expect(themeToStore('stat about.txt', 'amber')).toBeNull()
+    expect(outputLines('stat nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists stat in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'stat')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Show file or directory metadata')
+    expect(outputLines('help')).toContain(
+      `${'stat'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man stat')
+    expect(page).toEqual(manCommand(['stat']))
+    expect(page).toContain('    stat — Show file or directory metadata')
+    expect(page).toContain('    stat [-t] path...')
+    expect(page.join('\n')).toContain('regular file')
+    expect(page.join('\n')).toContain('UTF-8')
     expect(page.join('\n')).not.toContain('coming soon')
   })
 })

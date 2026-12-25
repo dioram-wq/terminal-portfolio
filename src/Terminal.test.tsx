@@ -1570,4 +1570,40 @@ describe('Terminal', () => {
       'Compare two sorted files line by line',
     )
   })
+
+  it('shows file metadata with stat and completes the command and path', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'sta' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'stat ')
+
+    fireEvent.change(input, { target: { value: 'stat ab' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'stat about.txt')
+
+    runCommand(input, 'stat about.txt')
+    expect(screen.getByRole('log').textContent).toContain('stat about.txt')
+    expect(outputTexts()).toContain('Type: regular file')
+    expect(outputTexts()).toContain('Access: r--r--r--')
+
+    runCommand(input, 'stat projects')
+    expect(outputTexts()).toContain('Type: directory')
+    expect(outputTexts()).toContain('Access: r-xr-xr-x')
+
+    runCommand(input, 'stat -t about.txt')
+    expect(outputTexts().some((line) => line.startsWith('about.txt regular file'))).toBe(
+      true,
+    )
+
+    runCommand(input, 'stat nope')
+    expect(screen.getByText('stat: nope: No such file or directory')).toBeTruthy()
+    runCommand(input, 'stat')
+    expect(screen.getByText('stat: missing operand')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Show file or directory metadata',
+    )
+  })
 })

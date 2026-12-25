@@ -918,7 +918,7 @@ describe('path completion', () => {
 
     expect(completeCommand('s')).toEqual({
       line: 's',
-      matches: ['sort', 'seq'],
+      matches: ['sort', 'seq', 'stat'],
     })
 
     expect(completeCommand('sort ab')).toEqual({
@@ -982,7 +982,7 @@ describe('path completion', () => {
 
     expect(completeCommand('man s')).toEqual({
       line: 'man s',
-      matches: ['sort', 'seq'],
+      matches: ['sort', 'seq', 'stat'],
     })
   })
 
@@ -1741,6 +1741,97 @@ describe('path completion', () => {
     expect(completeCommand('man co')).toEqual({
       line: 'man comm ',
       matches: ['comm'],
+    })
+  })
+
+  it('completes stat and its path arguments', () => {
+    expect(completeCommand('st')).toEqual({
+      line: 'stat ',
+      matches: ['stat'],
+    })
+
+    expect(completeCommand('stat')).toEqual({
+      line: 'stat ',
+      matches: ['stat'],
+    })
+
+    expect(completeCommand('sta')).toEqual({
+      line: 'stat ',
+      matches: ['stat'],
+    })
+
+    expect(completeCommand('stat ab')).toEqual({
+      line: 'stat about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('stat about.txt re')).toEqual({
+      line: 'stat about.txt resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('stat -t ab')).toEqual({
+      line: 'stat -t about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('stat -t pro')).toEqual({
+      line: 'stat -t projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('stat ')).toEqual({
+      line: 'stat ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('stat about.txt ')).toEqual({
+      line: 'stat about.txt ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('stat projects/c')).toEqual({
+      line: 'stat projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('stat c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'stat code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('stat ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'stat ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('stat ~/ab')).toEqual({
+      line: 'stat ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('stat zz')).toEqual({
+      line: 'stat zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man sta')).toEqual({
+      line: 'man stat ',
+      matches: ['stat'],
+    })
+
+    expect(completeCommand('man stat')).toEqual({
+      line: 'man stat ',
+      matches: ['stat'],
+    })
+
+    expect(completeCommand('man st')).toEqual({
+      line: 'man stat ',
+      matches: ['stat'],
     })
   })
 
