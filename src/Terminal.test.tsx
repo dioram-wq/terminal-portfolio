@@ -1504,4 +1504,39 @@ describe('Terminal', () => {
     runCommand(input, 'help')
     expect(screen.getByRole('log').textContent).toContain('Merge lines of files')
   })
+
+  it('compares files with diff and completes the command and path', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'dif' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'diff ')
+
+    fireEvent.change(input, { target: { value: 'diff ab' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'diff about.txt')
+
+    runCommand(input, 'diff about.txt about.txt')
+    expect(screen.getByRole('log').textContent).toContain(
+      'diff about.txt about.txt',
+    )
+
+    runCommand(input, 'diff -q about.txt resume.txt')
+    expect(
+      screen.getByText('Files about.txt and resume.txt differ'),
+    ).toBeTruthy()
+
+    runCommand(input, 'diff about.txt resume.txt')
+    expect(screen.getByText('1,3c1,7')).toBeTruthy()
+
+    runCommand(input, 'diff projects about.txt')
+    expect(screen.getByText('diff: projects: Is a directory')).toBeTruthy()
+    runCommand(input, 'diff')
+    expect(screen.getByText('diff: missing operand')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Compare two files line by line',
+    )
+  })
 })

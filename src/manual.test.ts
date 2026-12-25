@@ -47,6 +47,7 @@ describe('manCommand', () => {
     expect(manCommand(['paste'])).toContain(
       '    paste [-s] [-d DELIM] [file...]',
     )
+    expect(manCommand(['diff'])).toContain('    diff [-uqi] FILE1 FILE2')
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
     expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(

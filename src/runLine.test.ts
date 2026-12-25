@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
 import { calendarLines } from './cal.ts'
 import { defaultDateFormat, formatDate } from './date.ts'
+import { classicDiff, unifiedDiff } from './diff.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
 import {
@@ -4949,6 +4950,177 @@ describe('paste', () => {
     expect(page).toContain('    paste [-s] [-d DELIM] [file...]')
     expect(page.join('\n')).toContain('tab')
     expect(page.join('\n')).toContain('piped input')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('diff', () => {
+  const aboutText = [
+    about.name,
+    about.introduction,
+    about.focus,
+  ]
+  const resumeText = resume.flatMap((section, index) => {
+    const lines = [
+      section.heading,
+      ...section.lines.map((line) => `  ${line}`),
+    ]
+    return index < resume.length - 1 ? [...lines, ''] : lines
+  })
+
+  it('prints nothing for identical files and a classic diff otherwise', () => {
+    expect(runLine('diff about.txt about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'diff about.txt about.txt',
+      cwd: '',
+    })
+    expect(outputLines('diff about.txt about.txt')).toEqual([])
+    expect(outputLines('  diff   about.txt   about.txt  ')).toEqual([])
+    expect(outputLines('diff about.txt resume.txt')).toEqual(
+      classicDiff(aboutText, resumeText),
+    )
+    expect(outputLines('diff about.txt resume.txt')[0]).toBe('1,3c1,7')
+    expect(outputLines('diff about.txt resume.txt')).toContain('< Diogo Ramos')
+    expect(outputLines('diff about.txt resume.txt')).toContain('> Education')
+    expect(outputLines('diff resume.txt about.txt')).toEqual(
+      classicDiff(resumeText, aboutText),
+    )
+    expect(outputLines('diff about.txt about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+    expect(cwdAfter('diff about.txt resume.txt', 'projects')).toBe('projects')
+    expect(themeAfter('diff about.txt resume.txt', 'amber')).toBe('amber')
+    expect(themeToStore('diff about.txt resume.txt', 'mono')).toBeNull()
+  })
+
+  it('prints unified, brief, and case-insensitive diffs', () => {
+    expect(outputLines('diff -u about.txt resume.txt')).toEqual(
+      unifiedDiff('about.txt', 'resume.txt', aboutText, resumeText),
+    )
+    expect(outputLines('diff -u about.txt resume.txt')[0]).toBe('--- about.txt')
+    expect(outputLines('diff -u about.txt resume.txt')[1]).toBe('+++ resume.txt')
+    expect(outputLines('diff -u about.txt resume.txt')[2]).toBe('@@ -1,3 +1,7 @@')
+    expect(outputLines('diff about.txt resume.txt -u')).toEqual(
+      outputLines('diff -u about.txt resume.txt'),
+    )
+    expect(outputLines('diff -q about.txt resume.txt')).toEqual([
+      'Files about.txt and resume.txt differ',
+    ])
+    expect(outputLines('diff -q about.txt about.txt')).toEqual([])
+    expect(outputLines('diff -qi about.txt about.txt')).toEqual([])
+    expect(outputLines('diff -ui about.txt resume.txt')).toEqual(
+      unifiedDiff('about.txt', 'resume.txt', aboutText, resumeText, true),
+    )
+    expect(outputLines('diff -uq about.txt resume.txt')).toEqual([
+      'Files about.txt and resume.txt differ',
+    ])
+    expect(outputLines('diff -- about.txt resume.txt')).toEqual(
+      outputLines('diff about.txt resume.txt'),
+    )
+  })
+
+  it('resolves paths from the current directory', () => {
+    expect(outputLines('diff ../about.txt ../about.txt', 'projects')).toEqual([])
+    expect(outputLines('diff ~/about.txt about.txt')).toEqual([])
+    expect(outputLines('diff /about.txt ../about.txt', 'projects')).toEqual([])
+    expect(outputLines('diff projects/../about.txt about.txt')).toEqual([])
+    expect(
+      outputLines('diff ../resume.txt ~/resume.txt', 'projects'),
+    ).toEqual([])
+    expect(outputLines('diff about.txt resume.txt', 'projects')).toEqual([
+      'diff: about.txt: No such file or directory',
+      'diff: resume.txt: No such file or directory',
+    ])
+    expect(cwdAfter('diff ../about.txt ../about.txt', 'projects')).toBe(
+      'projects',
+    )
+  })
+
+  it('feeds diff lines to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('diff about.txt resume.txt | head -n 1')).toEqual([
+      '1,3c1,7',
+    ])
+    expect(outputLines('diff -q about.txt resume.txt | wc -l')).toEqual(['1'])
+    expect(outputLines('diff about.txt about.txt | wc -l')).toEqual(['0'])
+    expect(outputLines('echo nope | diff about.txt about.txt')).toEqual([])
+    expect(outputLines('diff nope about.txt | wc -l')).toEqual([
+      'diff: nope: No such file or directory',
+    ])
+    expect(outputLines('diff about.txt projects | wc -l')).toEqual([
+      'diff: projects: Is a directory',
+    ])
+    expect(outputLines('cat about.txt | diff -x about.txt resume.txt')).toEqual([
+      "diff: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('cat about.txt | diff about.txt about.txt', 'projects')).toBe(
+      'projects',
+    )
+    expect(themeAfter('echo hi | diff about.txt about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | diff about.txt about.txt', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a missing operand, a bad path, or a bad flag', () => {
+    expect(outputLines('diff')).toEqual(['diff: missing operand'])
+    expect(outputLines('diff --')).toEqual(['diff: missing operand'])
+    expect(outputLines('diff about.txt')).toEqual(['diff: missing operand'])
+    expect(outputLines('diff -u')).toEqual(['diff: missing operand'])
+    expect(outputLines('diff about.txt resume.txt about.txt')).toEqual([
+      'diff: too many arguments',
+    ])
+    expect(outputLines('diff -x about.txt resume.txt')).toEqual([
+      "diff: invalid option -- 'x'",
+    ])
+    expect(outputLines('diff -uz about.txt resume.txt')).toEqual([
+      "diff: invalid option -- 'z'",
+    ])
+    expect(outputLines('diff about.txt resume.txt -b')).toEqual([
+      "diff: invalid option -- 'b'",
+    ])
+    expect(outputLines('diff nope about.txt')).toEqual([
+      'diff: nope: No such file or directory',
+    ])
+    expect(outputLines('diff -- -u about.txt')).toEqual([
+      'diff: -u: No such file or directory',
+    ])
+    expect(outputLines('diff projects about.txt')).toEqual([
+      'diff: projects: Is a directory',
+    ])
+    expect(outputLines('diff about.txt projects/')).toEqual([
+      'diff: projects/: Is a directory',
+    ])
+    expect(outputLines('diff about.txt/ resume.txt')).toEqual([
+      'diff: about.txt/: Not a directory',
+    ])
+    expect(outputLines('DIFF about.txt about.txt')).toEqual([
+      'command not found: DIFF',
+    ])
+    expect(outputLines('diff | wc -l')).toEqual(['diff: missing operand'])
+    expect(cwdAfter('diff -x', 'projects')).toBe('projects')
+    expect(themeAfter('diff -x', 'mono')).toBe('mono')
+    expect(themeToStore('diff about.txt about.txt', 'amber')).toBeNull()
+    expect(outputLines('diff nope about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+  })
+
+  it('lists diff in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'diff')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Compare two files line by line')
+    expect(outputLines('help')).toContain(
+      `${'diff'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man diff')
+    expect(page).toEqual(manCommand(['diff']))
+    expect(page).toContain('    diff — Compare two files line by line')
+    expect(page).toContain('    diff [-uqi] FILE1 FILE2')
+    expect(page.join('\n')).toContain('classic')
+    expect(page.join('\n')).toContain('unified')
     expect(page.join('\n')).not.toContain('coming soon')
   })
 })

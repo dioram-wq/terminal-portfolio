@@ -281,8 +281,8 @@ describe('completeCommand', () => {
 
   it('completes date from the shared command list', () => {
     expect(completeCommand('d')).toEqual({
-      line: 'date ',
-      matches: ['date'],
+      line: 'd',
+      matches: ['diff', 'date'],
     })
 
     expect(completeCommand('da')).toEqual({
@@ -301,8 +301,8 @@ describe('completeCommand', () => {
     })
 
     expect(completeCommand('man d')).toEqual({
-      line: 'man date ',
-      matches: ['date'],
+      line: 'man d',
+      matches: ['diff', 'date'],
     })
 
     expect(completeCommand('man da')).toEqual({
@@ -1559,6 +1559,97 @@ describe('path completion', () => {
     expect(completeCommand('man pa')).toEqual({
       line: 'man paste ',
       matches: ['paste'],
+    })
+  })
+
+  it('completes diff and its path arguments', () => {
+    expect(completeCommand('dif')).toEqual({
+      line: 'diff ',
+      matches: ['diff'],
+    })
+
+    expect(completeCommand('diff')).toEqual({
+      line: 'diff ',
+      matches: ['diff'],
+    })
+
+    expect(completeCommand('di')).toEqual({
+      line: 'diff ',
+      matches: ['diff'],
+    })
+
+    expect(completeCommand('diff ab')).toEqual({
+      line: 'diff about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('diff about.txt re')).toEqual({
+      line: 'diff about.txt resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('diff -u ab')).toEqual({
+      line: 'diff -u about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('diff -qi pro')).toEqual({
+      line: 'diff -qi projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('diff ')).toEqual({
+      line: 'diff ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('diff about.txt ')).toEqual({
+      line: 'diff about.txt ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('diff projects/c')).toEqual({
+      line: 'diff projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('diff c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'diff code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('diff ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'diff ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('diff ~/ab')).toEqual({
+      line: 'diff ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('diff zz')).toEqual({
+      line: 'diff zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man dif')).toEqual({
+      line: 'man diff ',
+      matches: ['diff'],
+    })
+
+    expect(completeCommand('man diff')).toEqual({
+      line: 'man diff ',
+      matches: ['diff'],
+    })
+
+    expect(completeCommand('man di')).toEqual({
+      line: 'man diff ',
+      matches: ['diff'],
     })
   })
 
