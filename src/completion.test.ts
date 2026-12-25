@@ -52,7 +52,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('c')).toEqual({
       line: 'c',
-      matches: ['clear', 'cat', 'cut', 'cd', 'cal'],
+      matches: ['clear', 'cat', 'cut', 'comm', 'cd', 'cal'],
     })
   })
 
@@ -220,7 +220,7 @@ describe('completeCommand', () => {
     expect(completeCommand('man c', KNOWN_COMMANDS, { cwd: 'projects' })).toEqual(
       {
         line: 'man c',
-        matches: ['clear', 'cat', 'cut', 'cd', 'cal'],
+        matches: ['clear', 'cat', 'cut', 'comm', 'cd', 'cal'],
       },
     )
 
@@ -1650,6 +1650,97 @@ describe('path completion', () => {
     expect(completeCommand('man di')).toEqual({
       line: 'man diff ',
       matches: ['diff'],
+    })
+  })
+
+  it('completes comm and its path arguments', () => {
+    expect(completeCommand('com')).toEqual({
+      line: 'comm ',
+      matches: ['comm'],
+    })
+
+    expect(completeCommand('comm')).toEqual({
+      line: 'comm ',
+      matches: ['comm'],
+    })
+
+    expect(completeCommand('co')).toEqual({
+      line: 'comm ',
+      matches: ['comm'],
+    })
+
+    expect(completeCommand('comm ab')).toEqual({
+      line: 'comm about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('comm about.txt re')).toEqual({
+      line: 'comm about.txt resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('comm -12 ab')).toEqual({
+      line: 'comm -12 about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('comm -12i pro')).toEqual({
+      line: 'comm -12i projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('comm ')).toEqual({
+      line: 'comm ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('comm about.txt ')).toEqual({
+      line: 'comm about.txt ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('comm projects/c')).toEqual({
+      line: 'comm projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('comm c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'comm code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('comm ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'comm ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('comm ~/ab')).toEqual({
+      line: 'comm ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('comm zz')).toEqual({
+      line: 'comm zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man com')).toEqual({
+      line: 'man comm ',
+      matches: ['comm'],
+    })
+
+    expect(completeCommand('man comm')).toEqual({
+      line: 'man comm ',
+      matches: ['comm'],
+    })
+
+    expect(completeCommand('man co')).toEqual({
+      line: 'man comm ',
+      matches: ['comm'],
     })
   })
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { COMMANDS, KNOWN_COMMANDS } from './commandParser.ts'
 import { calendarLines } from './cal.ts'
 import { defaultDateFormat, formatDate } from './date.ts'
+import { commColumns } from './comm.ts'
 import { classicDiff, unifiedDiff } from './diff.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
@@ -5121,6 +5122,214 @@ describe('diff', () => {
     expect(page).toContain('    diff [-uqi] FILE1 FILE2')
     expect(page.join('\n')).toContain('classic')
     expect(page.join('\n')).toContain('unified')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('comm', () => {
+  const aboutText = [
+    about.name,
+    about.introduction,
+    about.focus,
+  ]
+  const resumeText = resume.flatMap((section, index) => {
+    const lines = [
+      section.heading,
+      ...section.lines.map((line) => `  ${line}`),
+    ]
+    return index < resume.length - 1 ? [...lines, ''] : lines
+  })
+
+  it('prints three columns for identical files and mixed files', () => {
+    expect(runLine('comm about.txt about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'comm about.txt about.txt',
+      cwd: '',
+    })
+    expect(outputLines('comm about.txt about.txt')).toEqual(
+      commColumns(aboutText, aboutText),
+    )
+    expect(outputLines('  comm   about.txt   about.txt  ')).toEqual(
+      commColumns(aboutText, aboutText),
+    )
+    expect(outputLines('comm about.txt about.txt')[0]).toBe(
+      `\t\t${aboutText[0]}`,
+    )
+    expect(outputLines('comm about.txt resume.txt')).toEqual(
+      commColumns(aboutText, resumeText),
+    )
+    expect(outputLines('comm resume.txt about.txt')).toEqual(
+      commColumns(resumeText, aboutText),
+    )
+    expect(outputLines('comm about.txt about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+    expect(cwdAfter('comm about.txt resume.txt', 'projects')).toBe('projects')
+    expect(themeAfter('comm about.txt resume.txt', 'amber')).toBe('amber')
+    expect(themeToStore('comm about.txt resume.txt', 'mono')).toBeNull()
+  })
+
+  it('suppresses columns and ignores case', () => {
+    expect(outputLines('comm -12 about.txt about.txt')).toEqual(
+      commColumns(aboutText, aboutText, {
+        showFirst: false,
+        showSecond: false,
+        showCommon: true,
+        ignoreCase: false,
+      }),
+    )
+    expect(outputLines('comm -23 about.txt resume.txt')).toEqual(
+      commColumns(aboutText, resumeText, {
+        showFirst: true,
+        showSecond: false,
+        showCommon: false,
+        ignoreCase: false,
+      }),
+    )
+    expect(outputLines('comm -3 about.txt resume.txt')).toEqual(
+      commColumns(aboutText, resumeText, {
+        showFirst: true,
+        showSecond: true,
+        showCommon: false,
+        ignoreCase: false,
+      }),
+    )
+    expect(outputLines('comm -123 about.txt resume.txt')).toEqual([])
+    expect(outputLines('comm -12i about.txt about.txt')).toEqual(
+      commColumns(aboutText, aboutText, {
+        showFirst: false,
+        showSecond: false,
+        showCommon: true,
+        ignoreCase: true,
+      }),
+    )
+    expect(outputLines('comm about.txt resume.txt -1')).toEqual(
+      commColumns(aboutText, resumeText, {
+        showFirst: false,
+        showSecond: true,
+        showCommon: true,
+        ignoreCase: false,
+      }),
+    )
+    expect(outputLines('comm -- about.txt resume.txt')).toEqual(
+      outputLines('comm about.txt resume.txt'),
+    )
+  })
+
+  it('resolves paths from the current directory', () => {
+    expect(outputLines('comm ../about.txt ../about.txt', 'projects')).toEqual(
+      commColumns(aboutText, aboutText),
+    )
+    expect(outputLines('comm ~/about.txt about.txt')).toEqual(
+      commColumns(aboutText, aboutText),
+    )
+    expect(outputLines('comm /about.txt ../about.txt', 'projects')).toEqual(
+      commColumns(aboutText, aboutText),
+    )
+    expect(outputLines('comm projects/../about.txt about.txt')).toEqual(
+      commColumns(aboutText, aboutText),
+    )
+    expect(
+      outputLines('comm ../resume.txt ~/resume.txt', 'projects'),
+    ).toEqual(commColumns(resumeText, resumeText))
+    expect(outputLines('comm about.txt resume.txt', 'projects')).toEqual([
+      'comm: about.txt: No such file or directory',
+      'comm: resume.txt: No such file or directory',
+    ])
+    expect(cwdAfter('comm ../about.txt ../about.txt', 'projects')).toBe(
+      'projects',
+    )
+  })
+
+  it('feeds comm lines to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('comm about.txt about.txt | head -n 1')).toEqual([
+      `\t\t${aboutText[0]}`,
+    ])
+    expect(outputLines('comm -12 about.txt about.txt | wc -l')).toEqual([
+      String(aboutText.length),
+    ])
+    expect(outputLines('comm -123 about.txt resume.txt | wc -l')).toEqual(['0'])
+    expect(outputLines('echo nope | comm about.txt about.txt')).toEqual(
+      commColumns(aboutText, aboutText),
+    )
+    expect(outputLines('comm nope about.txt | wc -l')).toEqual([
+      'comm: nope: No such file or directory',
+    ])
+    expect(outputLines('comm about.txt projects | wc -l')).toEqual([
+      'comm: projects: Is a directory',
+    ])
+    expect(outputLines('cat about.txt | comm -x about.txt resume.txt')).toEqual([
+      "comm: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('cat about.txt | comm about.txt about.txt', 'projects')).toBe(
+      'projects',
+    )
+    expect(themeAfter('echo hi | comm about.txt about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | comm about.txt about.txt', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a missing operand, a bad path, or a bad flag', () => {
+    expect(outputLines('comm')).toEqual(['comm: missing operand'])
+    expect(outputLines('comm --')).toEqual(['comm: missing operand'])
+    expect(outputLines('comm about.txt')).toEqual(['comm: missing operand'])
+    expect(outputLines('comm -12')).toEqual(['comm: missing operand'])
+    expect(outputLines('comm about.txt resume.txt about.txt')).toEqual([
+      'comm: too many arguments',
+    ])
+    expect(outputLines('comm -x about.txt resume.txt')).toEqual([
+      "comm: invalid option -- 'x'",
+    ])
+    expect(outputLines('comm -12z about.txt resume.txt')).toEqual([
+      "comm: invalid option -- 'z'",
+    ])
+    expect(outputLines('comm about.txt resume.txt -b')).toEqual([
+      "comm: invalid option -- 'b'",
+    ])
+    expect(outputLines('comm nope about.txt')).toEqual([
+      'comm: nope: No such file or directory',
+    ])
+    expect(outputLines('comm -- -1 about.txt')).toEqual([
+      'comm: -1: No such file or directory',
+    ])
+    expect(outputLines('comm projects about.txt')).toEqual([
+      'comm: projects: Is a directory',
+    ])
+    expect(outputLines('comm about.txt projects/')).toEqual([
+      'comm: projects/: Is a directory',
+    ])
+    expect(outputLines('comm about.txt/ resume.txt')).toEqual([
+      'comm: about.txt/: Not a directory',
+    ])
+    expect(outputLines('COMM about.txt about.txt')).toEqual([
+      'command not found: COMM',
+    ])
+    expect(outputLines('comm | wc -l')).toEqual(['comm: missing operand'])
+    expect(cwdAfter('comm -x', 'projects')).toBe('projects')
+    expect(themeAfter('comm -x', 'mono')).toBe('mono')
+    expect(themeToStore('comm about.txt about.txt', 'amber')).toBeNull()
+    expect(outputLines('comm nope about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+  })
+
+  it('lists comm in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'comm')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Compare two sorted files line by line')
+    expect(outputLines('help')).toContain(
+      `${'comm'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man comm')
+    expect(page).toEqual(manCommand(['comm']))
+    expect(page).toContain('    comm — Compare two sorted files line by line')
+    expect(page).toContain('    comm [-123i] FILE1 FILE2')
+    expect(page.join('\n')).toContain('tab-separated')
+    expect(page.join('\n')).toContain('-i ignores case')
     expect(page.join('\n')).not.toContain('coming soon')
   })
 })

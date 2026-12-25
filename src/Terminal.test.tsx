@@ -1539,4 +1539,35 @@ describe('Terminal', () => {
       'Compare two files line by line',
     )
   })
+
+  it('compares sorted files with comm and completes the command and path', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'com' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'comm ')
+
+    fireEvent.change(input, { target: { value: 'comm ab' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'comm about.txt')
+
+    runCommand(input, 'comm about.txt about.txt')
+    expect(screen.getByRole('log').textContent).toContain(
+      'comm about.txt about.txt',
+    )
+    expect(outputTexts()).toContain(`\t\t${about.name}`)
+
+    runCommand(input, 'comm -12 about.txt about.txt')
+    expect(outputTexts()).toContain(about.name)
+
+    runCommand(input, 'comm projects about.txt')
+    expect(screen.getByText('comm: projects: Is a directory')).toBeTruthy()
+    runCommand(input, 'comm')
+    expect(screen.getByText('comm: missing operand')).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Compare two sorted files line by line',
+    )
+  })
 })
