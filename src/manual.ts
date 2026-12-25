@@ -164,6 +164,13 @@ const PAGES = {
       'The default format is classic: a hunk header such as 1c1, then < lines from FILE1 and > lines from FILE2. -u prints a unified diff with ---, +++, @@ hunks, and context lines. -q prints Files FILE1 and FILE2 differ when they differ. -i ignores case. A missing path, a directory, the wrong number of files, or an unknown flag prints a shell error.',
     ],
   },
+  comm: {
+    synopsis: 'comm [-123i] FILE1 FILE2',
+    description: [
+      'Compare sorted FILE1 and FILE2 line by line. Paths resolve from the current directory. Default output is three tab-separated columns: lines unique to FILE1, lines unique to FILE2, and lines common to both.',
+      '-1, -2, and -3 suppress those columns. -i ignores case when comparing lines. Combined short flags such as -12 and -12i work. A missing path, a directory, the wrong number of files, or an unknown flag prints a shell error.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [

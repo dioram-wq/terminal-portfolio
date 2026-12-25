@@ -1,4 +1,5 @@
 import { calLines } from './cal.ts'
+import { commLines } from './comm.ts'
 import { COMMANDS, parseCommand } from './commandParser.ts'
 import { dateLines } from './date.ts'
 import { diffLines } from './diff.ts'
@@ -176,6 +177,10 @@ function runCommand(
   }
   if (name === 'diff') {
     const result = diffLines(args, cwd)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'comm') {
+    const result = commLines(args, cwd)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

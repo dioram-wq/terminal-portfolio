@@ -21,6 +21,7 @@ export const COMMANDS = [
   { name: 'fold', description: 'Wrap lines to a maximum width' },
   { name: 'paste', description: 'Merge lines of files' },
   { name: 'diff', description: 'Compare two files line by line' },
+  { name: 'comm', description: 'Compare two sorted files line by line' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },
