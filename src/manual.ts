@@ -157,6 +157,13 @@ const PAGES = {
       '-s joins every line of each file into one line. -d sets the delimiter list, which cycles between columns or serial lines, and an empty list joins with no separator. A missing path, a directory, a missing -d argument, or an unknown flag prints a shell error. With no file, read piped input.',
     ],
   },
+  diff: {
+    synopsis: 'diff [-uqi] FILE1 FILE2',
+    description: [
+      'Compare FILE1 and FILE2 line by line with a longest-common-subsequence diff. Paths resolve from the current directory. Identical files print nothing.',
+      'The default format is classic: a hunk header such as 1c1, then < lines from FILE1 and > lines from FILE2. -u prints a unified diff with ---, +++, @@ hunks, and context lines. -q prints Files FILE1 and FILE2 differ when they differ. -i ignores case. A missing path, a directory, the wrong number of files, or an unknown flag prints a shell error.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [

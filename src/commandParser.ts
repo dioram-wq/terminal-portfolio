@@ -20,6 +20,7 @@ export const COMMANDS = [
   { name: 'seq', description: 'Print a sequence of numbers' },
   { name: 'fold', description: 'Wrap lines to a maximum width' },
   { name: 'paste', description: 'Merge lines of files' },
+  { name: 'diff', description: 'Compare two files line by line' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },

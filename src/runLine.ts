@@ -1,6 +1,7 @@
 import { calLines } from './cal.ts'
 import { COMMANDS, parseCommand } from './commandParser.ts'
 import { dateLines } from './date.ts'
+import { diffLines } from './diff.ts'
 import { seqLines } from './seq.ts'
 import { manCommand } from './manual.ts'
 import {
@@ -171,6 +172,10 @@ function runCommand(
   }
   if (name === 'paste') {
     const result = pasteLines(args, cwd, input)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'diff') {
+    const result = diffLines(args, cwd)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

@@ -186,6 +186,24 @@ export type DirectoryEntry = {
   kind: 'file' | 'directory'
 }
 
+export type StoredFile =
+  | { ok: true; lines: readonly string[] }
+  | { ok: false; reason: 'missing' | 'not_directory' | 'directory' }
+
+// storedFile reads the lines cat would print. A directory, a missing path,
+// and a path that walks through a file are reported separately so a caller
+// can print the same shell errors as the other file commands.
+export function storedFile(path: string, cwd = ''): StoredFile {
+  const found = lookup(path, cwd)
+  if (!found.ok) {
+    return found
+  }
+  if (found.node.kind === 'directory') {
+    return { ok: false, reason: 'directory' }
+  }
+  return { ok: true, lines: found.node.lines }
+}
+
 export function readDirectory(
   path: string,
   cwd = '',
