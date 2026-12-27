@@ -5,6 +5,8 @@ import { defaultDateFormat, formatDate } from './date.ts'
 import { commColumns } from './comm.ts'
 import { classicDiff, unifiedDiff } from './diff.ts'
 import { duLines } from './du.ts'
+import { basenameLines } from './basename.ts'
+import { dirnameLines } from './dirname.ts'
 import { formatStat, utf8ByteLength, wordCount } from './stat.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
@@ -5630,6 +5632,168 @@ describe('du', () => {
     expect(page).toContain('    du [-acs] [path...]')
     expect(page.join('\n')).toContain('wc -c')
     expect(page.join('\n')).toContain('ls -l')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('basename', () => {
+  it('prints the last path component and an optional suffix', () => {
+    expect(runLine('basename /usr/bin/sort')[0]).toEqual({
+      kind: 'echo',
+      line: 'basename /usr/bin/sort',
+      cwd: '',
+    })
+    expect(outputLines('basename /usr/bin/sort')).toEqual(['sort'])
+    expect(outputLines('  basename   include/stdio.h   .h  ')).toEqual(['stdio'])
+    expect(outputLines('basename projects/code-racer.txt')).toEqual([
+      'code-racer.txt',
+    ])
+    expect(outputLines('basename missing/path.txt')).toEqual(['path.txt'])
+    expect(outputLines('basename /')).toEqual(['/'])
+    expect(outputLines('basename foo/')).toEqual(['foo'])
+    expect(outputLines('basename -a /usr/bin /usr/lib')).toEqual(['bin', 'lib'])
+    expect(outputLines('basename -s .txt a.txt b.txt')).toEqual(['a', 'b'])
+    expect(outputLines('basename about.txt')).toEqual(
+      basenameLines(['about.txt']).lines,
+    )
+    expect(outputLines('basename about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+    expect(cwdAfter('basename about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('basename about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('basename about.txt', 'green')).toBeNull()
+  })
+
+  it('does not read a pipe and stops the pipeline on an error', () => {
+    expect(outputLines('basename /a/b/c | tac')).toEqual(['c'])
+    expect(outputLines('echo /a/b | basename /x/y')).toEqual(['y'])
+    expect(outputLines('echo /a/b | basename /x/y')).not.toContain('/a/b')
+    expect(outputLines('basename /a/b | wc -l')).toEqual(['1'])
+    expect(outputLines('echo /a/b | basename')).toEqual([
+      'basename: missing operand',
+    ])
+    expect(outputLines('basename')).toEqual(['basename: missing operand'])
+    expect(outputLines('basename | wc -l')).toEqual([
+      'basename: missing operand',
+    ])
+    expect(outputLines('echo hi | basename -x /a | wc -l')).toEqual([
+      "basename: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('echo hi | basename /a/b', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | basename /a/b', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | basename /a/b', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a missing operand or a bad flag', () => {
+    expect(outputLines('basename a b c')).toEqual([
+      "basename: extra operand 'c'",
+    ])
+    expect(outputLines('basename -x /a/b')).toEqual([
+      "basename: invalid option -- 'x'",
+    ])
+    expect(outputLines('basename -s')).toEqual([
+      "basename: option requires an argument -- 's'",
+    ])
+    expect(outputLines('BASENAME /a/b')).toEqual(['command not found: BASENAME'])
+    expect(cwdAfter('basename -x', 'projects')).toBe('projects')
+    expect(themeAfter('basename -x', 'mono')).toBe('mono')
+    expect(themeToStore('basename /a/b', 'amber')).toBeNull()
+    expect(outputLines('basename').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists basename in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'basename')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print the last component of a path')
+    expect(outputLines('help')).toContain(
+      `${'basename'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man basename')
+    expect(page).toEqual(manCommand(['basename']))
+    expect(page).toContain('    basename — Print the last component of a path')
+    expect(page).toContain('    basename [-a] [-s SUFFIX] NAME...')
+    expect(page.join('\n')).toContain('trailing slashes')
+    expect(page.join('\n')).toContain('does not read a file or a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('dirname', () => {
+  it('prints the directory part of each path', () => {
+    expect(runLine('dirname /usr/bin/sort')[0]).toEqual({
+      kind: 'echo',
+      line: 'dirname /usr/bin/sort',
+      cwd: '',
+    })
+    expect(outputLines('dirname /usr/bin/sort')).toEqual(['/usr/bin'])
+    expect(outputLines('  dirname   stdio.h  ')).toEqual(['.'])
+    expect(outputLines('dirname /')).toEqual(['/'])
+    expect(outputLines('dirname projects/code-racer.txt')).toEqual(['projects'])
+    expect(outputLines('dirname missing/path.txt')).toEqual(['missing'])
+    expect(outputLines('dirname /usr/bin /usr/lib')).toEqual(['/usr', '/usr'])
+    expect(outputLines('dirname about.txt')).toEqual(
+      dirnameLines(['about.txt']).lines,
+    )
+    expect(outputLines('dirname about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+    expect(cwdAfter('dirname about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('dirname about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('dirname about.txt', 'green')).toBeNull()
+  })
+
+  it('does not read a pipe and stops the pipeline on an error', () => {
+    expect(outputLines('dirname /a/b/c | tac')).toEqual(['/a/b'])
+    expect(outputLines('echo /a/b | dirname /x/y/z')).toEqual(['/x/y'])
+    expect(outputLines('echo /a/b | dirname /x/y/z')).not.toContain('/a/b')
+    expect(outputLines('dirname /a/b | wc -l')).toEqual(['1'])
+    expect(outputLines('echo /a/b | dirname')).toEqual([
+      'dirname: missing operand',
+    ])
+    expect(outputLines('dirname')).toEqual(['dirname: missing operand'])
+    expect(outputLines('dirname | wc -l')).toEqual(['dirname: missing operand'])
+    expect(outputLines('echo hi | dirname -x /a | wc -l')).toEqual([
+      "dirname: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('echo hi | dirname /a/b', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | dirname /a/b', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | dirname /a/b', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a missing operand or a bad flag', () => {
+    expect(outputLines('dirname -x /a/b')).toEqual([
+      "dirname: invalid option -- 'x'",
+    ])
+    expect(outputLines('DIRNAME /a/b')).toEqual(['command not found: DIRNAME'])
+    expect(cwdAfter('dirname -x', 'projects')).toBe('projects')
+    expect(themeAfter('dirname -x', 'mono')).toBe('mono')
+    expect(themeToStore('dirname /a/b', 'amber')).toBeNull()
+    expect(outputLines('dirname').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists dirname in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'dirname')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print the directory part of a path')
+    expect(outputLines('help')).toContain(
+      `${'dirname'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man dirname')
+    expect(page).toEqual(manCommand(['dirname']))
+    expect(page).toContain('    dirname — Print the directory part of a path')
+    expect(page).toContain('    dirname NAME...')
+    expect(page.join('\n')).toContain('prints .')
+    expect(page.join('\n')).toContain('does not read a file or a pipe')
     expect(page.join('\n')).not.toContain('coming soon')
   })
 })

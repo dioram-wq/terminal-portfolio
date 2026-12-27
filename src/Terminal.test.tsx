@@ -1639,4 +1639,49 @@ describe('Terminal', () => {
       'Show file and directory sizes',
     )
   })
+
+  it('prints path components with basename and dirname and completes the names and paths', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'base' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'basename ')
+
+    fireEvent.change(input, { target: { value: 'basename ab' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'basename about.txt')
+
+    fireEvent.change(input, { target: { value: 'dir' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'dirname ')
+
+    fireEvent.change(input, { target: { value: 'dirname pro' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'dirname projects/')
+
+    runCommand(input, 'basename projects/code-racer.txt')
+    expect(screen.getByText('code-racer.txt')).toBeTruthy()
+
+    runCommand(input, 'basename include/stdio.h .h')
+    expect(screen.getByText('stdio')).toBeTruthy()
+
+    runCommand(input, 'dirname projects/code-racer.txt')
+    expect(screen.getByText('projects')).toBeTruthy()
+
+    runCommand(input, 'dirname about.txt')
+    expect(outputTexts()).toContain('.')
+
+    runCommand(input, 'basename')
+    expect(screen.getByText('basename: missing operand')).toBeTruthy()
+    runCommand(input, 'dirname -x /a')
+    expect(screen.getByText("dirname: invalid option -- 'x'")).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Print the last component of a path',
+    )
+    expect(screen.getByRole('log').textContent).toContain(
+      'Print the directory part of a path',
+    )
+  })
 })

@@ -51,6 +51,10 @@ describe('manCommand', () => {
     expect(manCommand(['comm'])).toContain('    comm [-123i] FILE1 FILE2')
     expect(manCommand(['stat'])).toContain('    stat [-t] path...')
     expect(manCommand(['du'])).toContain('    du [-acs] [path...]')
+    expect(manCommand(['basename'])).toContain(
+      '    basename [-a] [-s SUFFIX] NAME...',
+    )
+    expect(manCommand(['dirname'])).toContain('    dirname NAME...')
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
     expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(

@@ -282,7 +282,7 @@ describe('completeCommand', () => {
   it('completes date from the shared command list', () => {
     expect(completeCommand('d')).toEqual({
       line: 'd',
-      matches: ['diff', 'du', 'date'],
+      matches: ['diff', 'du', 'dirname', 'date'],
     })
 
     expect(completeCommand('da')).toEqual({
@@ -302,7 +302,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('man d')).toEqual({
       line: 'man d',
-      matches: ['diff', 'du', 'date'],
+      matches: ['diff', 'du', 'dirname', 'date'],
     })
 
     expect(completeCommand('man da')).toEqual({
@@ -1574,8 +1574,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('di')).toEqual({
-      line: 'diff ',
-      matches: ['diff'],
+      line: 'di',
+      matches: ['diff', 'dirname'],
     })
 
     expect(completeCommand('diff ab')).toEqual({
@@ -1648,8 +1648,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('man di')).toEqual({
-      line: 'man diff ',
-      matches: ['diff'],
+      line: 'man di',
+      matches: ['diff', 'dirname'],
     })
   })
 
@@ -1903,6 +1903,168 @@ describe('path completion', () => {
     expect(completeCommand('man du')).toEqual({
       line: 'man du ',
       matches: ['du'],
+    })
+  })
+
+  it('completes basename and its path arguments', () => {
+    expect(completeCommand('base')).toEqual({
+      line: 'basename ',
+      matches: ['basename'],
+    })
+
+    expect(completeCommand('basename')).toEqual({
+      line: 'basename ',
+      matches: ['basename'],
+    })
+
+    expect(completeCommand('b')).toEqual({
+      line: 'basename ',
+      matches: ['basename'],
+    })
+
+    expect(completeCommand('basename ab')).toEqual({
+      line: 'basename about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('basename about.txt re')).toEqual({
+      line: 'basename about.txt resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('basename -a ab')).toEqual({
+      line: 'basename -a about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('basename -s .txt pro')).toEqual({
+      line: 'basename -s .txt projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('basename ')).toEqual({
+      line: 'basename ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('basename about.txt ')).toEqual({
+      line: 'basename about.txt ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('basename projects/c')).toEqual({
+      line: 'basename projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('basename c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'basename code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('basename ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'basename ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('basename ~/ab')).toEqual({
+      line: 'basename ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('basename zz')).toEqual({
+      line: 'basename zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man base')).toEqual({
+      line: 'man basename ',
+      matches: ['basename'],
+    })
+
+    expect(completeCommand('man basename')).toEqual({
+      line: 'man basename ',
+      matches: ['basename'],
+    })
+  })
+
+  it('completes dirname and its path arguments', () => {
+    expect(completeCommand('dir')).toEqual({
+      line: 'dirname ',
+      matches: ['dirname'],
+    })
+
+    expect(completeCommand('dirname')).toEqual({
+      line: 'dirname ',
+      matches: ['dirname'],
+    })
+
+    expect(completeCommand('dirname ab')).toEqual({
+      line: 'dirname about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('dirname about.txt re')).toEqual({
+      line: 'dirname about.txt resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('dirname pro')).toEqual({
+      line: 'dirname projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('dirname ')).toEqual({
+      line: 'dirname ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('dirname about.txt ')).toEqual({
+      line: 'dirname about.txt ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('dirname projects/c')).toEqual({
+      line: 'dirname projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('dirname c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'dirname code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('dirname ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'dirname ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('dirname ~/ab')).toEqual({
+      line: 'dirname ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('dirname zz')).toEqual({
+      line: 'dirname zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man dir')).toEqual({
+      line: 'man dirname ',
+      matches: ['dirname'],
+    })
+
+    expect(completeCommand('man dirname')).toEqual({
+      line: 'man dirname ',
+      matches: ['dirname'],
     })
   })
 
