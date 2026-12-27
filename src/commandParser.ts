@@ -24,6 +24,8 @@ export const COMMANDS = [
   { name: 'comm', description: 'Compare two sorted files line by line' },
   { name: 'stat', description: 'Show file or directory metadata' },
   { name: 'du', description: 'Show file and directory sizes' },
+  { name: 'basename', description: 'Print the last component of a path' },
+  { name: 'dirname', description: 'Print the directory part of a path' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },

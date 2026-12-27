@@ -1,8 +1,10 @@
+import { basenameLines } from './basename.ts'
 import { calLines } from './cal.ts'
 import { commLines } from './comm.ts'
 import { COMMANDS, parseCommand } from './commandParser.ts'
 import { dateLines } from './date.ts'
 import { diffLines } from './diff.ts'
+import { dirnameLines } from './dirname.ts'
 import { seqLines } from './seq.ts'
 import { duLines } from './du.ts'
 import { statLines } from './stat.ts'
@@ -191,6 +193,14 @@ function runCommand(
   }
   if (name === 'du') {
     const result = duLines(args, cwd)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'basename') {
+    const result = basenameLines(args)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'dirname') {
+    const result = dirnameLines(args)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

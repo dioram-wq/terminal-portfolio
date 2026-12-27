@@ -185,6 +185,20 @@ const PAGES = {
       'Default output lists each subdirectory, then the argument. -a also lists files, -s prints only each argument, and -c adds a total. Combined short flags such as -ac and -sc work. Paths resolve from the current directory. A missing path or an unknown flag prints a shell error.',
     ],
   },
+  basename: {
+    synopsis: 'basename [-a] [-s SUFFIX] NAME...',
+    description: [
+      'Print the last component of each NAME after removing trailing slashes. A NAME of only slashes prints /. With one NAME and no -a, a second operand is a suffix removed when it matches the end and is not the whole name.',
+      '-a prints every NAME. -s removes SUFFIX and implies -a. Paths are strings and need not exist. A missing operand, an extra operand, a missing -s argument, or an unknown flag prints a shell error. basename does not read a file or a pipe.',
+    ],
+  },
+  dirname: {
+    synopsis: 'dirname NAME...',
+    description: [
+      'Print each NAME with its last component removed. Trailing slashes are ignored. A NAME with no directory part prints ., and a root path prints /.',
+      'Paths are strings and need not exist. A missing operand or an unknown flag prints a shell error. dirname does not read a file or a pipe.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [
