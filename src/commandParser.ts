@@ -23,6 +23,7 @@ export const COMMANDS = [
   { name: 'diff', description: 'Compare two files line by line' },
   { name: 'comm', description: 'Compare two sorted files line by line' },
   { name: 'stat', description: 'Show file or directory metadata' },
+  { name: 'du', description: 'Show file and directory sizes' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },

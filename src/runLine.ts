@@ -4,6 +4,7 @@ import { COMMANDS, parseCommand } from './commandParser.ts'
 import { dateLines } from './date.ts'
 import { diffLines } from './diff.ts'
 import { seqLines } from './seq.ts'
+import { duLines } from './du.ts'
 import { statLines } from './stat.ts'
 import { manCommand } from './manual.ts'
 import {
@@ -186,6 +187,10 @@ function runCommand(
   }
   if (name === 'stat') {
     const result = statLines(args, cwd)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'du') {
+    const result = duLines(args, cwd)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

@@ -228,6 +228,50 @@ export function inspectPath(path: string, cwd = ''): InspectedPath {
   return { ok: true, kind: 'file', lines: found.node.lines }
 }
 
+export type UsageChild = {
+  name: string
+  kind: 'file' | 'directory'
+  size: number
+  children: readonly UsageChild[]
+}
+
+export type UsageTree =
+  | { ok: true; node: UsageChild }
+  | { ok: false; reason: 'missing' | 'not_directory' }
+
+// A file size is the character count wc -c prints, the same size ls -l shows.
+// A directory size is the sum of the files under it.
+function usageFromNode(node: FsNode): UsageChild {
+  if (node.kind === 'file') {
+    return {
+      name: node.name,
+      kind: 'file',
+      size: countFile(node.lines).chars,
+      children: [],
+    }
+  }
+
+  const children = node.children.map(usageFromNode)
+  return {
+    name: node.name,
+    kind: 'directory',
+    size: children.reduce((total, child) => total + child.size, 0),
+    children,
+  }
+}
+
+// usageTree reports a file's character size or a directory tree whose size is
+// the sum of the files under it. A missing path and a path that walks through
+// a file are reported separately so a caller can print the same shell errors
+// as the other filesystem commands.
+export function usageTree(path: string, cwd = ''): UsageTree {
+  const found = walk(path, cwd)
+  if (!found.ok) {
+    return found
+  }
+  return { ok: true, node: usageFromNode(found.node) }
+}
+
 export function readDirectory(
   path: string,
   cwd = '',

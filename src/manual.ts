@@ -178,6 +178,13 @@ const PAGES = {
       '-t prints one compact line per path. Paths resolve from the current directory. A missing operand, a missing path, or an unknown flag prints a shell error.',
     ],
   },
+  du: {
+    synopsis: 'du [-acs] [path...]',
+    description: [
+      'Print the size of each path. A file size is the character count wc -c prints, the same size ls -l shows. A directory size is the sum of the files under it. With no path, report the current directory.',
+      'Default output lists each subdirectory, then the argument. -a also lists files, -s prints only each argument, and -c adds a total. Combined short flags such as -ac and -sc work. Paths resolve from the current directory. A missing path or an unknown flag prints a shell error.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [
