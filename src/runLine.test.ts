@@ -4,6 +4,7 @@ import { calendarLines } from './cal.ts'
 import { defaultDateFormat, formatDate } from './date.ts'
 import { commColumns } from './comm.ts'
 import { classicDiff, unifiedDiff } from './diff.ts'
+import { duLines } from './du.ts'
 import { formatStat, utf8ByteLength, wordCount } from './stat.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
@@ -5503,6 +5504,132 @@ describe('stat', () => {
     expect(page).toContain('    stat [-t] path...')
     expect(page.join('\n')).toContain('regular file')
     expect(page.join('\n')).toContain('UTF-8')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('du', () => {
+  it('prints file and directory sizes from the current directory', () => {
+    expect(runLine('du about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'du about.txt',
+      cwd: '',
+    })
+    expect(outputLines('du about.txt')).toEqual(duLines(['about.txt']).lines)
+    expect(outputLines('  du   about.txt  ')).toEqual(
+      duLines(['about.txt']).lines,
+    )
+    expect(outputLines('du about.txt')[0]).toMatch(/^\d+\tabout\.txt$/)
+    expect(outputLines('du resume.txt')).toEqual(duLines(['resume.txt']).lines)
+    expect(outputLines('du projects')).toEqual(duLines(['projects']).lines)
+    expect(outputLines('du')).toEqual(duLines([]).lines)
+    expect(outputLines('du .')).toEqual(duLines(['.']).lines)
+    expect(outputLines('du about.txt').join('\n')).not.toContain('coming soon')
+    expect(cwdAfter('du about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('du about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('du about.txt', 'mono')).toBeNull()
+  })
+
+  it('resolves relative paths from the root and from ~/projects', () => {
+    expect(outputLines('du ~/about.txt')).toEqual(duLines(['~/about.txt']).lines)
+    expect(outputLines('du ../about.txt', 'projects')).toEqual(
+      duLines(['../about.txt'], 'projects').lines,
+    )
+    expect(outputLines('du .', 'projects')).toEqual(
+      duLines(['.'], 'projects').lines,
+    )
+    expect(outputLines('du code-racer.txt', 'projects')).toEqual(
+      duLines(['code-racer.txt'], 'projects').lines,
+    )
+    expect(outputLines('du /resume.txt', 'projects')).toEqual(
+      duLines(['/resume.txt'], 'projects').lines,
+    )
+    expect(outputLines('du about.txt', 'projects')).toEqual([
+      'du: about.txt: No such file or directory',
+    ])
+    expect(cwdAfter('du ../about.txt', 'projects')).toBe('projects')
+  })
+
+  it('lists files, summarizes, totals, and prints several paths', () => {
+    expect(outputLines('du -a projects')).toEqual(
+      duLines(['-a', 'projects']).lines,
+    )
+    expect(outputLines('du -s')).toEqual(duLines(['-s']).lines)
+    expect(outputLines('du -c about.txt resume.txt')).toEqual(
+      duLines(['-c', 'about.txt', 'resume.txt']).lines,
+    )
+    expect(outputLines('du about.txt projects')).toEqual(
+      duLines(['about.txt', 'projects']).lines,
+    )
+    expect(outputLines('du about.txt -s')).toEqual(outputLines('du -s about.txt'))
+    expect(outputLines('du -- about.txt')).toEqual(outputLines('du about.txt'))
+  })
+
+  it('feeds du lines to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('du -s about.txt | wc -l')).toEqual(['1'])
+    expect(outputLines('echo nope | du about.txt')).toEqual(
+      duLines(['about.txt']).lines,
+    )
+    expect(outputLines('du nope | wc -l')).toEqual([
+      'du: nope: No such file or directory',
+    ])
+    expect(outputLines('cat about.txt | du -x about.txt')).toEqual([
+      "du: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('cat about.txt | du about.txt', 'projects')).toBe(
+      'projects',
+    )
+    expect(themeAfter('echo hi | du about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | du about.txt', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a bad path or a bad flag', () => {
+    expect(outputLines('du -x about.txt')).toEqual([
+      "du: invalid option -- 'x'",
+    ])
+    expect(outputLines('du -az about.txt')).toEqual([
+      "du: invalid option -- 'z'",
+    ])
+    expect(outputLines('du about.txt -l')).toEqual([
+      "du: invalid option -- 'l'",
+    ])
+    expect(outputLines('du nope')).toEqual([
+      'du: nope: No such file or directory',
+    ])
+    expect(outputLines('du -- -s')).toEqual([
+      'du: -s: No such file or directory',
+    ])
+    expect(outputLines('du about.txt/')).toEqual([
+      'du: about.txt/: Not a directory',
+    ])
+    expect(outputLines('du about.txt/extra')).toEqual([
+      'du: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('DU about.txt')).toEqual(['command not found: DU'])
+    expect(cwdAfter('du -x', 'projects')).toBe('projects')
+    expect(themeAfter('du -x', 'mono')).toBe('mono')
+    expect(themeToStore('du about.txt', 'amber')).toBeNull()
+    expect(outputLines('du nope').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists du in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'du')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Show file and directory sizes')
+    expect(outputLines('help')).toContain(
+      `${'du'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man du')
+    expect(page).toEqual(manCommand(['du']))
+    expect(page).toContain('    du — Show file and directory sizes')
+    expect(page).toContain('    du [-acs] [path...]')
+    expect(page.join('\n')).toContain('wc -c')
+    expect(page.join('\n')).toContain('ls -l')
     expect(page.join('\n')).not.toContain('coming soon')
   })
 })

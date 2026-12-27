@@ -282,7 +282,7 @@ describe('completeCommand', () => {
   it('completes date from the shared command list', () => {
     expect(completeCommand('d')).toEqual({
       line: 'd',
-      matches: ['diff', 'date'],
+      matches: ['diff', 'du', 'date'],
     })
 
     expect(completeCommand('da')).toEqual({
@@ -302,7 +302,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('man d')).toEqual({
       line: 'man d',
-      matches: ['diff', 'date'],
+      matches: ['diff', 'du', 'date'],
     })
 
     expect(completeCommand('man da')).toEqual({
@@ -1832,6 +1832,77 @@ describe('path completion', () => {
     expect(completeCommand('man st')).toEqual({
       line: 'man stat ',
       matches: ['stat'],
+    })
+  })
+
+  it('completes du and its path arguments', () => {
+    expect(completeCommand('du')).toEqual({
+      line: 'du ',
+      matches: ['du'],
+    })
+
+    expect(completeCommand('du ab')).toEqual({
+      line: 'du about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('du about.txt re')).toEqual({
+      line: 'du about.txt resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('du -s ab')).toEqual({
+      line: 'du -s about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('du -a pro')).toEqual({
+      line: 'du -a projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('du ')).toEqual({
+      line: 'du ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('du about.txt ')).toEqual({
+      line: 'du about.txt ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('du projects/c')).toEqual({
+      line: 'du projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('du c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'du code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('du ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'du ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('du ~/ab')).toEqual({
+      line: 'du ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('du zz')).toEqual({
+      line: 'du zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man du')).toEqual({
+      line: 'man du ',
+      matches: ['du'],
     })
   })
 

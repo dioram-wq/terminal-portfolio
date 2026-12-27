@@ -1606,4 +1606,37 @@ describe('Terminal', () => {
       'Show file or directory metadata',
     )
   })
+
+  it('shows file and directory sizes with du and completes the command and path', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'du' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'du ')
+
+    fireEvent.change(input, { target: { value: 'du ab' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'du about.txt')
+
+    runCommand(input, 'du about.txt')
+    expect(screen.getByRole('log').textContent).toContain('du about.txt')
+    expect(outputTexts().some((line) => /^\d+\tabout\.txt$/.test(line))).toBe(
+      true,
+    )
+
+    runCommand(input, 'du -s projects')
+    expect(outputTexts().some((line) => /^\d+\tprojects$/.test(line))).toBe(
+      true,
+    )
+
+    runCommand(input, 'du nope')
+    expect(screen.getByText('du: nope: No such file or directory')).toBeTruthy()
+    runCommand(input, 'du -x')
+    expect(screen.getByText("du: invalid option -- 'x'")).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Show file and directory sizes',
+    )
+  })
 })
