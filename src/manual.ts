@@ -199,6 +199,13 @@ const PAGES = {
       'Paths are strings and need not exist. A missing operand or an unknown flag prints a shell error. dirname does not read a file or a pipe.',
     ],
   },
+  realpath: {
+    synopsis: 'realpath [-m] path...',
+    description: [
+      'Print the canonical absolute path of each operand. The virtual root is /. . and .. are resolved, and ~ is that same root. Paths resolve from the current directory.',
+      'By default every component must exist. -m resolves the path without requiring it to exist. A missing operand, a missing path, a walk through a file, or an unknown flag prints a shell error. realpath does not read a pipe.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [

@@ -228,6 +228,54 @@ export function inspectPath(path: string, cwd = ''): InspectedPath {
   return { ok: true, kind: 'file', lines: found.node.lines }
 }
 
+export type ResolvedPath =
+  | { ok: true; absolute: string }
+  | { ok: false; reason: 'missing' | 'not_directory' }
+
+function formatAbsolute(segments: readonly string[]): string {
+  return segments.length === 0 ? '/' : `/${segments.join('/')}`
+}
+
+// resolveExistingPath walks the virtual filesystem and returns the canonical
+// absolute path. The virtual root is /. . and .. are resolved, and a missing
+// path or a walk through a file is reported the same way as the other
+// filesystem commands.
+export function resolveExistingPath(path: string, cwd = ''): ResolvedPath {
+  const found = walk(path, cwd)
+  if (!found.ok) {
+    return found
+  }
+  return { ok: true, absolute: formatAbsolute(found.segments) }
+}
+
+// lexicalAbsolutePath joins path with cwd and collapses ., .., and repeated
+// slashes without checking that any component exists. .. above the virtual
+// root stays at /.
+export function lexicalAbsolutePath(path: string, cwd = ''): string {
+  const absolute = isHomePath(path) || path.startsWith('/')
+  let remainder = path
+  if (isHomePath(remainder)) {
+    remainder = remainder.slice(1)
+  }
+
+  const stack = absolute
+    ? []
+    : cwd.split('/').filter((segment) => segment !== '')
+
+  for (const segment of remainder.split('/')) {
+    if (segment === '' || segment === '.') {
+      continue
+    }
+    if (segment === '..') {
+      stack.pop()
+      continue
+    }
+    stack.push(segment)
+  }
+
+  return formatAbsolute(stack)
+}
+
 export type UsageChild = {
   name: string
   kind: 'file' | 'directory'
