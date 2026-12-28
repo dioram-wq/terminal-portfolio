@@ -1136,12 +1136,12 @@ describe('path completion', () => {
 
     expect(completeCommand('r')).toEqual({
       line: 're',
-      matches: ['resume', 'rev'],
+      matches: ['resume', 'rev', 'realpath'],
     })
 
     expect(completeCommand('re')).toEqual({
       line: 're',
-      matches: ['resume', 'rev'],
+      matches: ['resume', 'rev', 'realpath'],
     })
 
     expect(completeCommand('res')).toEqual({
@@ -1200,7 +1200,7 @@ describe('path completion', () => {
 
     expect(completeCommand('man r')).toEqual({
       line: 'man re',
-      matches: ['resume', 'rev'],
+      matches: ['resume', 'rev', 'realpath'],
     })
   })
 
@@ -2065,6 +2065,87 @@ describe('path completion', () => {
     expect(completeCommand('man dirname')).toEqual({
       line: 'man dirname ',
       matches: ['dirname'],
+    })
+  })
+
+  it('completes realpath and its path arguments', () => {
+    expect(completeCommand('real')).toEqual({
+      line: 'realpath ',
+      matches: ['realpath'],
+    })
+
+    expect(completeCommand('realpath')).toEqual({
+      line: 'realpath ',
+      matches: ['realpath'],
+    })
+
+    expect(completeCommand('rea')).toEqual({
+      line: 'realpath ',
+      matches: ['realpath'],
+    })
+
+    expect(completeCommand('realpath ab')).toEqual({
+      line: 'realpath about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('realpath about.txt re')).toEqual({
+      line: 'realpath about.txt resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('realpath -m pro')).toEqual({
+      line: 'realpath -m projects/',
+      matches: ['projects/'],
+    })
+
+    expect(completeCommand('realpath ')).toEqual({
+      line: 'realpath ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('realpath about.txt ')).toEqual({
+      line: 'realpath about.txt ',
+      matches: ['about.txt', 'projects/', 'resume.txt'],
+    })
+
+    expect(completeCommand('realpath projects/c')).toEqual({
+      line: 'realpath projects/code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('realpath c', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'realpath code-racer.txt',
+      matches: ['code-racer.txt'],
+    })
+
+    expect(
+      completeCommand('realpath ../r', KNOWN_COMMANDS, { cwd: 'projects' }),
+    ).toEqual({
+      line: 'realpath ../resume.txt',
+      matches: ['resume.txt'],
+    })
+
+    expect(completeCommand('realpath ~/ab')).toEqual({
+      line: 'realpath ~/about.txt',
+      matches: ['about.txt'],
+    })
+
+    expect(completeCommand('realpath zz')).toEqual({
+      line: 'realpath zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man real')).toEqual({
+      line: 'man realpath ',
+      matches: ['realpath'],
+    })
+
+    expect(completeCommand('man realpath')).toEqual({
+      line: 'man realpath ',
+      matches: ['realpath'],
     })
   })
 

@@ -7,6 +7,7 @@ import { classicDiff, unifiedDiff } from './diff.ts'
 import { duLines } from './du.ts'
 import { basenameLines } from './basename.ts'
 import { dirnameLines } from './dirname.ts'
+import { realpathLines } from './realpath.ts'
 import { formatStat, utf8ByteLength, wordCount } from './stat.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
@@ -5794,6 +5795,115 @@ describe('dirname', () => {
     expect(page).toContain('    dirname NAME...')
     expect(page.join('\n')).toContain('prints .')
     expect(page.join('\n')).toContain('does not read a file or a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('realpath', () => {
+  it('prints the resolved absolute path from the current directory', () => {
+    expect(runLine('realpath about.txt')[0]).toEqual({
+      kind: 'echo',
+      line: 'realpath about.txt',
+      cwd: '',
+    })
+    expect(outputLines('realpath about.txt')).toEqual(['/about.txt'])
+    expect(outputLines('  realpath   .  ')).toEqual(['/'])
+    expect(outputLines('realpath projects/code-racer.txt')).toEqual([
+      '/projects/code-racer.txt',
+    ])
+    expect(outputLines('realpath .', 'projects')).toEqual(['/projects'])
+    expect(outputLines('realpath ..', 'projects')).toEqual(['/'])
+    expect(outputLines('realpath ../about.txt', 'projects')).toEqual([
+      '/about.txt',
+    ])
+    expect(outputLines('realpath ~/resume.txt', 'projects')).toEqual([
+      '/resume.txt',
+    ])
+    expect(outputLines('realpath /about.txt', 'projects')).toEqual([
+      '/about.txt',
+    ])
+    expect(outputLines('realpath projects/../about.txt')).toEqual(['/about.txt'])
+    expect(outputLines('realpath about.txt resume.txt')).toEqual([
+      '/about.txt',
+      '/resume.txt',
+    ])
+    expect(outputLines('realpath -m missing/path.txt')).toEqual([
+      '/missing/path.txt',
+    ])
+    expect(outputLines('realpath about.txt')).toEqual(
+      realpathLines(['about.txt']).lines,
+    )
+    expect(outputLines('realpath about.txt').join('\n')).not.toContain(
+      'coming soon',
+    )
+    expect(cwdAfter('realpath about.txt', 'projects')).toBe('projects')
+    expect(themeAfter('realpath about.txt', 'amber')).toBe('amber')
+    expect(themeToStore('realpath about.txt', 'green')).toBeNull()
+  })
+
+  it('does not read a pipe and stops the pipeline on an error', () => {
+    expect(outputLines('realpath about.txt | tac')).toEqual(['/about.txt'])
+    expect(outputLines('echo about.txt | realpath resume.txt')).toEqual([
+      '/resume.txt',
+    ])
+    expect(outputLines('echo about.txt | realpath resume.txt')).not.toContain(
+      'about.txt',
+    )
+    expect(outputLines('realpath about.txt | wc -l')).toEqual(['1'])
+    expect(outputLines('echo about.txt | realpath')).toEqual([
+      'realpath: missing operand',
+    ])
+    expect(outputLines('realpath')).toEqual(['realpath: missing operand'])
+    expect(outputLines('realpath | wc -l')).toEqual([
+      'realpath: missing operand',
+    ])
+    expect(outputLines('echo hi | realpath -x about.txt | wc -l')).toEqual([
+      "realpath: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('echo hi | realpath about.txt', 'projects')).toBe(
+      'projects',
+    )
+    expect(themeAfter('echo hi | realpath about.txt', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | realpath about.txt', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a missing operand, a missing path, or a bad flag', () => {
+    expect(outputLines('realpath nope')).toEqual([
+      'realpath: nope: No such file or directory',
+    ])
+    expect(outputLines('realpath about.txt/extra')).toEqual([
+      'realpath: about.txt/extra: Not a directory',
+    ])
+    expect(outputLines('realpath -x about.txt')).toEqual([
+      "realpath: invalid option -- 'x'",
+    ])
+    expect(outputLines('REALPATH about.txt')).toEqual([
+      'command not found: REALPATH',
+    ])
+    expect(cwdAfter('realpath -x', 'projects')).toBe('projects')
+    expect(themeAfter('realpath -x', 'mono')).toBe('mono')
+    expect(themeToStore('realpath about.txt', 'amber')).toBeNull()
+    expect(outputLines('realpath').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists realpath in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'realpath')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print the resolved absolute path')
+    expect(outputLines('help')).toContain(
+      `${'realpath'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man realpath')
+    expect(page).toEqual(manCommand(['realpath']))
+    expect(page).toContain('    realpath — Print the resolved absolute path')
+    expect(page).toContain('    realpath [-m] path...')
+    expect(page.join('\n')).toContain('virtual root is /')
+    expect(page.join('\n')).toContain('does not read a pipe')
     expect(page.join('\n')).not.toContain('coming soon')
   })
 })

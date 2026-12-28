@@ -55,6 +55,7 @@ describe('manCommand', () => {
       '    basename [-a] [-s SUFFIX] NAME...',
     )
     expect(manCommand(['dirname'])).toContain('    dirname NAME...')
+    expect(manCommand(['realpath'])).toContain('    realpath [-m] path...')
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
     expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(

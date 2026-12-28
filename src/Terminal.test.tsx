@@ -1684,4 +1684,47 @@ describe('Terminal', () => {
       'Print the directory part of a path',
     )
   })
+
+  it('prints resolved absolute paths with realpath and completes the name and paths', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'real' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'realpath ')
+
+    fireEvent.change(input, { target: { value: 'realpath ab' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'realpath about.txt')
+
+    fireEvent.change(input, { target: { value: 'realpath pro' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'realpath projects/')
+
+    runCommand(input, 'realpath about.txt')
+    expect(screen.getByText('/about.txt')).toBeTruthy()
+
+    runCommand(input, 'realpath projects/code-racer.txt')
+    expect(screen.getByText('/projects/code-racer.txt')).toBeTruthy()
+
+    runCommand(input, 'cd projects')
+    runCommand(input, 'realpath .')
+    expect(screen.getByText('/projects')).toBeTruthy()
+
+    runCommand(input, 'realpath -m missing/path.txt')
+    expect(screen.getByText('/projects/missing/path.txt')).toBeTruthy()
+
+    runCommand(input, 'realpath')
+    expect(screen.getByText('realpath: missing operand')).toBeTruthy()
+    runCommand(input, 'realpath nope')
+    expect(
+      screen.getByText('realpath: nope: No such file or directory'),
+    ).toBeTruthy()
+    runCommand(input, 'realpath -x about.txt')
+    expect(screen.getByText("realpath: invalid option -- 'x'")).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Print the resolved absolute path',
+    )
+  })
 })
