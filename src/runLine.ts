@@ -6,7 +6,9 @@ import { dateLines } from './date.ts'
 import { diffLines } from './diff.ts'
 import { dirnameLines } from './dirname.ts'
 import { realpathLines } from './realpath.ts'
+import { hostnameLines } from './hostname.ts'
 import { typeLines } from './type.ts'
+import { unameInfo, unameLines } from './uname.ts'
 import { whichLines } from './which.ts'
 import { seqLines } from './seq.ts'
 import { duLines } from './du.ts'
@@ -238,6 +240,14 @@ function runCommand(
   }
   if (name === 'whoami') {
     return done([shellUser], cwd, theme)
+  }
+  if (name === 'hostname') {
+    const result = hostnameLines(args, shellName)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'uname') {
+    const result = unameLines(args, { ...unameInfo, nodename: shellName })
+    return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'echo') {
     return done([args.join(' ')], cwd, theme)

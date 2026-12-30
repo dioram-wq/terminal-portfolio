@@ -35,6 +35,8 @@ export const COMMANDS = [
   { name: 'tree', description: 'Print the directory tree' },
   { name: 'history', description: 'Print previous commands' },
   { name: 'whoami', description: 'Print the current user' },
+  { name: 'hostname', description: 'Print the host name' },
+  { name: 'uname', description: 'Print system information' },
   { name: 'echo', description: 'Print the arguments' },
   { name: 'date', description: 'Print the current date and time' },
   { name: 'cal', description: 'Print a monthly calendar' },

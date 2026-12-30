@@ -259,6 +259,20 @@ const PAGES = {
     synopsis: 'whoami',
     description: ['Print the current user, the same name shown in the prompt.'],
   },
+  hostname: {
+    synopsis: 'hostname',
+    description: [
+      'Print the host name, the same name shown after @ in the prompt.',
+      'An extra operand or an unknown flag prints a shell error. hostname does not read a file or a pipe.',
+    ],
+  },
+  uname: {
+    synopsis: 'uname [-asnrvmo]',
+    description: [
+      'Print system information. With no flag, print the kernel name. -a prints the kernel name, host name, kernel release, kernel version, machine, and operating system.',
+      '-s, -n, -r, -v, -m, and -o select those fields, and combined flags print in that order. An extra operand or an unknown flag prints a shell error. uname does not read a file or a pipe.',
+    ],
+  },
   echo: {
     synopsis: 'echo [text...]',
     description: [
