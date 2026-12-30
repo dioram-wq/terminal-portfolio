@@ -96,6 +96,25 @@ function manArgument(line: string): { head: string; token: string } | null {
   }
 }
 
+function lookupArgument(line: string): { head: string; token: string } | null {
+  const match = /^(which|type)(\s+)([\s\S]*)$/.exec(line)
+  if (!match) {
+    return null
+  }
+
+  const command = match[1] ?? ''
+  const args = match[3] ?? ''
+  let index = args.length
+  while (index > 0 && !/\s/.test(args[index - 1] ?? '')) {
+    index -= 1
+  }
+
+  return {
+    head: `${command}${match[2] ?? ''}${args.slice(0, index)}`,
+    token: args.slice(index),
+  }
+}
+
 function completeTheme(
   line: string,
   argument: { head: string; token: string },
@@ -185,6 +204,11 @@ export function completeCommand(
   const manual = manArgument(line)
   if (manual) {
     return completeMan(line, manual, commands)
+  }
+
+  const lookup = lookupArgument(line)
+  if (lookup) {
+    return completeMan(line, lookup, commands)
   }
 
   if (/\s/.test(line)) {

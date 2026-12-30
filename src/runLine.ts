@@ -6,6 +6,8 @@ import { dateLines } from './date.ts'
 import { diffLines } from './diff.ts'
 import { dirnameLines } from './dirname.ts'
 import { realpathLines } from './realpath.ts'
+import { typeLines } from './type.ts'
+import { whichLines } from './which.ts'
 import { seqLines } from './seq.ts'
 import { duLines } from './du.ts'
 import { statLines } from './stat.ts'
@@ -206,6 +208,14 @@ function runCommand(
   }
   if (name === 'realpath') {
     const result = realpathLines(args, cwd)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'which') {
+    const result = whichLines(args)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'type') {
+    const result = typeLines(args)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'find') {

@@ -27,6 +27,8 @@ export const COMMANDS = [
   { name: 'basename', description: 'Print the last component of a path' },
   { name: 'dirname', description: 'Print the directory part of a path' },
   { name: 'realpath', description: 'Print the resolved absolute path' },
+  { name: 'which', description: 'Locate a command name' },
+  { name: 'type', description: 'Show how a name is interpreted' },
   { name: 'find', description: 'List paths under a directory' },
   { name: 'cd', description: 'Change the current directory' },
   { name: 'pwd', description: 'Print the current directory' },

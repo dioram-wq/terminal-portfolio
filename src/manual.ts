@@ -206,6 +206,20 @@ const PAGES = {
       'By default every component must exist. -m resolves the path without requiring it to exist. A missing operand, a missing path, a walk through a file, or an unknown flag prints a shell error. realpath does not read a pipe.',
     ],
   },
+  which: {
+    synopsis: 'which name...',
+    description: [
+      'Print each name that is a command in this shell. This shell has no PATH, so a found name is printed as itself.',
+      'A missing operand, an unknown name, or an unknown flag prints a shell error. which does not read a pipe.',
+    ],
+  },
+  type: {
+    synopsis: 'type [-t] name...',
+    description: [
+      'Report how each name would be interpreted. A known name is a shell command. This shell has no aliases.',
+      '-t prints command instead of the longer line. A missing operand, an unknown name, or an unknown flag prints a shell error. type does not read a pipe.',
+    ],
+  },
   find: {
     synopsis: 'find [path] [-name pattern] [-type f|d]',
     description: [
