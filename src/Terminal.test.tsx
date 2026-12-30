@@ -1771,4 +1771,41 @@ describe('Terminal', () => {
       'Show how a name is interpreted',
     )
   })
+
+  it('prints the host name and system information and completes the names', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+    const promptHost = screen.getByText('visitor@portfolio').textContent ?? ''
+
+    fireEvent.change(input, { target: { value: 'host' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'hostname ')
+
+    fireEvent.change(input, { target: { value: 'una' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'uname ')
+
+    runCommand(input, 'hostname')
+    expect(outputTexts().at(-1)).toBe(
+      promptHost.slice(promptHost.indexOf('@') + 1),
+    )
+
+    runCommand(input, 'uname')
+    expect(outputTexts().at(-1)).toBe('portfolio')
+
+    runCommand(input, 'uname -a')
+    expect(outputTexts().at(-1)).toBe(
+      'portfolio portfolio 0.0.0 #1 browser portfolio',
+    )
+
+    runCommand(input, 'hostname extra')
+    expect(screen.getByText("hostname: extra operand 'extra'")).toBeTruthy()
+    runCommand(input, 'uname -x')
+    expect(screen.getByText("uname: invalid option -- 'x'")).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain('Print the host name')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Print system information',
+    )
+  })
 })

@@ -8,7 +8,9 @@ import { duLines } from './du.ts'
 import { basenameLines } from './basename.ts'
 import { dirnameLines } from './dirname.ts'
 import { realpathLines } from './realpath.ts'
+import { hostnameLines } from './hostname.ts'
 import { typeLines } from './type.ts'
+import { unameInfo, unameLines } from './uname.ts'
 import { whichLines } from './which.ts'
 import { formatStat, utf8ByteLength, wordCount } from './stat.ts'
 import { manCommand } from './manual.ts'
@@ -622,6 +624,156 @@ describe('whoami and echo', () => {
       const command = COMMANDS.find((entry) => entry.name === name)
       expect(lines).toContain(`${name.padEnd(width)}  ${command?.description}`)
     }
+  })
+})
+
+describe('hostname', () => {
+  it('prints the prompt host name', () => {
+    expect(shellName).toBe('portfolio')
+    expect(runLine('hostname')[0]).toEqual({
+      kind: 'echo',
+      line: 'hostname',
+      cwd: '',
+    })
+    expect(outputLines('hostname')).toEqual(['portfolio'])
+    expect(outputLines('  hostname  ')).toEqual(['portfolio'])
+    expect(outputLines('hostname')).toEqual(
+      hostnameLines([], shellName).lines,
+    )
+    expect(outputLines('hostname').join('\n')).not.toContain('coming soon')
+    expect(outputLines('HOSTNAME')).toEqual(['command not found: HOSTNAME'])
+    expect(cwdAfter('hostname', 'projects')).toBe('projects')
+    expect(themeAfter('hostname', 'amber')).toBe('amber')
+    expect(themeToStore('hostname', 'green')).toBeNull()
+  })
+
+  it('feeds the host name to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('hostname | tac')).toEqual(['portfolio'])
+    expect(outputLines('echo hi | hostname')).toEqual(['portfolio'])
+    expect(outputLines('echo hi | hostname')).not.toContain('hi')
+    expect(outputLines('hostname | wc -l')).toEqual(['1'])
+    expect(outputLines('echo hi | hostname extra | wc -l')).toEqual([
+      "hostname: extra operand 'extra'",
+    ])
+    expect(outputLines('hostname | wc -l')).toEqual(['1'])
+    expect(cwdAfter('echo hi | hostname', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | hostname', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | hostname', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for an extra operand or a bad flag', () => {
+    expect(outputLines('hostname extra')).toEqual([
+      "hostname: extra operand 'extra'",
+    ])
+    expect(outputLines('hostname -x')).toEqual([
+      "hostname: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('hostname -x', 'projects')).toBe('projects')
+    expect(themeAfter('hostname -x', 'mono')).toBe('mono')
+    expect(themeToStore('hostname', 'amber')).toBeNull()
+    expect(outputLines('hostname extra').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists hostname in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'hostname')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print the host name')
+    expect(outputLines('help')).toContain(
+      `${'hostname'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man hostname')
+    expect(page).toEqual(manCommand(['hostname']))
+    expect(page).toContain('    hostname — Print the host name')
+    expect(page).toContain('    hostname')
+    expect(page.join('\n')).toContain('shown after @ in the prompt')
+    expect(page.join('\n')).toContain('does not read a file or a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('uname', () => {
+  const allLine = unameLines(['-a'], { ...unameInfo, nodename: shellName })
+    .lines[0]
+
+  it('prints the kernel name, and -a prints every field', () => {
+    expect(runLine('uname')[0]).toEqual({
+      kind: 'echo',
+      line: 'uname',
+      cwd: '',
+    })
+    expect(outputLines('uname')).toEqual([unameInfo.kernelName])
+    expect(outputLines('  uname   -s  ')).toEqual([unameInfo.kernelName])
+    expect(outputLines('uname -a')).toEqual([allLine])
+    expect(outputLines('uname -n')).toEqual([shellName])
+    expect(outputLines('uname -n')).toEqual(outputLines('hostname'))
+    expect(outputLines('uname -r')).toEqual([unameInfo.kernelRelease])
+    expect(outputLines('uname -v')).toEqual([unameInfo.kernelVersion])
+    expect(outputLines('uname -m')).toEqual([unameInfo.machine])
+    expect(outputLines('uname -o')).toEqual([unameInfo.operatingSystem])
+    expect(outputLines('uname -nr')).toEqual([
+      `${shellName} ${unameInfo.kernelRelease}`,
+    ])
+    expect(outputLines('uname')).toEqual(
+      unameLines([], { ...unameInfo, nodename: shellName }).lines,
+    )
+    expect(outputLines('uname').join('\n')).not.toContain('coming soon')
+    expect(outputLines('UNAME')).toEqual(['command not found: UNAME'])
+    expect(cwdAfter('uname', 'projects')).toBe('projects')
+    expect(themeAfter('uname -a', 'amber')).toBe('amber')
+    expect(themeToStore('uname', 'green')).toBeNull()
+  })
+
+  it('feeds uname lines to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('uname | tac')).toEqual([unameInfo.kernelName])
+    expect(outputLines('echo hi | uname -n')).toEqual([shellName])
+    expect(outputLines('echo hi | uname -n')).not.toContain('hi')
+    expect(outputLines('uname -a | wc -w')).toEqual(['6'])
+    expect(outputLines('echo hi | uname extra | wc -l')).toEqual([
+      "uname: extra operand 'extra'",
+    ])
+    expect(outputLines('uname -x | wc -l')).toEqual([
+      "uname: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('echo hi | uname', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | uname', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | uname', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for an extra operand or a bad flag', () => {
+    expect(outputLines('uname extra')).toEqual([
+      "uname: extra operand 'extra'",
+    ])
+    expect(outputLines('uname -x')).toEqual(["uname: invalid option -- 'x'"])
+    expect(cwdAfter('uname -x', 'projects')).toBe('projects')
+    expect(themeAfter('uname -x', 'mono')).toBe('mono')
+    expect(themeToStore('uname', 'amber')).toBeNull()
+    expect(outputLines('uname extra').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists uname in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'uname')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print system information')
+    expect(outputLines('help')).toContain(
+      `${'uname'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man uname')
+    expect(page).toEqual(manCommand(['uname']))
+    expect(page).toContain('    uname — Print system information')
+    expect(page).toContain('    uname [-asnrvmo]')
+    expect(page.join('\n')).toContain('-a prints the kernel name')
+    expect(page.join('\n')).toContain('does not read a file or a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
   })
 })
 

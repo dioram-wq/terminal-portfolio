@@ -58,6 +58,8 @@ describe('manCommand', () => {
     expect(manCommand(['realpath'])).toContain('    realpath [-m] path...')
     expect(manCommand(['which'])).toContain('    which name...')
     expect(manCommand(['type'])).toContain('    type [-t] name...')
+    expect(manCommand(['hostname'])).toContain('    hostname')
+    expect(manCommand(['uname'])).toContain('    uname [-asnrvmo]')
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
     expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(

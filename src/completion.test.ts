@@ -76,7 +76,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('h')).toEqual({
       line: 'h',
-      matches: ['help', 'head', 'history'],
+      matches: ['help', 'head', 'history', 'hostname'],
     })
   })
 
@@ -184,7 +184,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('man h')).toEqual({
       line: 'man h',
-      matches: ['help', 'head', 'history'],
+      matches: ['help', 'head', 'history', 'hostname'],
     })
 
     expect(completeCommand('man he', ['help', 'hello', 'history'])).toEqual({
@@ -325,6 +325,38 @@ describe('completeCommand', () => {
     expect(completeCommand('echo hello')).toEqual({
       line: 'echo hello',
       matches: [],
+    })
+  })
+
+  it('completes hostname and uname from the shared command list', () => {
+    expect(completeCommand('host')).toEqual({
+      line: 'hostname ',
+      matches: ['hostname'],
+    })
+
+    expect(completeCommand('hostname')).toEqual({
+      line: 'hostname ',
+      matches: ['hostname'],
+    })
+
+    expect(completeCommand('una')).toEqual({
+      line: 'uname ',
+      matches: ['uname'],
+    })
+
+    expect(completeCommand('uname')).toEqual({
+      line: 'uname ',
+      matches: ['uname'],
+    })
+
+    expect(completeCommand('man host')).toEqual({
+      line: 'man hostname ',
+      matches: ['hostname'],
+    })
+
+    expect(completeCommand('man una')).toEqual({
+      line: 'man uname ',
+      matches: ['uname'],
     })
   })
 
@@ -746,7 +778,7 @@ describe('path completion', () => {
 
     expect(completeCommand('h')).toEqual({
       line: 'h',
-      matches: ['help', 'head', 'history'],
+      matches: ['help', 'head', 'history', 'hostname'],
     })
 
     expect(completeCommand('t')).toEqual({
@@ -820,7 +852,7 @@ describe('path completion', () => {
 
     expect(completeCommand('man h')).toEqual({
       line: 'man h',
-      matches: ['help', 'head', 'history'],
+      matches: ['help', 'head', 'history', 'hostname'],
     })
   })
 
@@ -993,13 +1025,13 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('un')).toEqual({
-      line: 'uniq ',
-      matches: ['uniq'],
+      line: 'un',
+      matches: ['uniq', 'uname'],
     })
 
     expect(completeCommand('u')).toEqual({
-      line: 'uniq ',
-      matches: ['uniq'],
+      line: 'un',
+      matches: ['uniq', 'uname'],
     })
 
     expect(completeCommand('uniq ab')).toEqual({
@@ -1052,8 +1084,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('man u')).toEqual({
-      line: 'man uniq ',
-      matches: ['uniq'],
+      line: 'man un',
+      matches: ['uniq', 'uname'],
     })
 
     expect(completeCommand('man uniq')).toEqual({
@@ -1062,8 +1094,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('man un')).toEqual({
-      line: 'man uniq ',
-      matches: ['uniq'],
+      line: 'man un',
+      matches: ['uniq', 'uname'],
     })
   })
 
