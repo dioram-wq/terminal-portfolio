@@ -152,7 +152,7 @@ describe('completeCommand', () => {
 
     expect(completeCommand('t')).toEqual({
       line: 't',
-      matches: ['tail', 'tac', 'tr', 'tree', 'theme'],
+      matches: ['tail', 'tac', 'tr', 'type', 'tree', 'theme'],
     })
   })
 
@@ -665,7 +665,7 @@ describe('path completion', () => {
 
     expect(completeCommand('w')).toEqual({
       line: 'w',
-      matches: ['wc', 'whoami'],
+      matches: ['wc', 'which', 'whoami'],
     })
 
     expect(completeCommand('wc ab')).toEqual({
@@ -714,7 +714,7 @@ describe('path completion', () => {
 
     expect(completeCommand('man w')).toEqual({
       line: 'man w',
-      matches: ['wc', 'whoami'],
+      matches: ['wc', 'which', 'whoami'],
     })
 
     expect(completeCommand('man wc')).toEqual({
@@ -751,7 +751,7 @@ describe('path completion', () => {
 
     expect(completeCommand('t')).toEqual({
       line: 't',
-      matches: ['tail', 'tac', 'tr', 'tree', 'theme'],
+      matches: ['tail', 'tac', 'tr', 'type', 'tree', 'theme'],
     })
 
     expect(completeCommand('head ab')).toEqual({
@@ -1261,7 +1261,7 @@ describe('path completion', () => {
 
     expect(completeCommand('man t')).toEqual({
       line: 'man t',
-      matches: ['tail', 'tac', 'tr', 'tree', 'theme'],
+      matches: ['tail', 'tac', 'tr', 'type', 'tree', 'theme'],
     })
   })
 
@@ -1369,7 +1369,7 @@ describe('path completion', () => {
 
     expect(completeCommand('man t')).toEqual({
       line: 'man t',
-      matches: ['tail', 'tac', 'tr', 'tree', 'theme'],
+      matches: ['tail', 'tac', 'tr', 'type', 'tree', 'theme'],
     })
   })
 
@@ -2146,6 +2146,78 @@ describe('path completion', () => {
     expect(completeCommand('man realpath')).toEqual({
       line: 'man realpath ',
       matches: ['realpath'],
+    })
+  })
+
+  it('completes which and type and their command-name arguments', () => {
+    expect(completeCommand('wh')).toEqual({
+      line: 'wh',
+      matches: ['which', 'whoami'],
+    })
+
+    expect(completeCommand('whi')).toEqual({
+      line: 'which ',
+      matches: ['which'],
+    })
+
+    expect(completeCommand('which')).toEqual({
+      line: 'which ',
+      matches: ['which'],
+    })
+
+    expect(completeCommand('ty')).toEqual({
+      line: 'type ',
+      matches: ['type'],
+    })
+
+    expect(completeCommand('type')).toEqual({
+      line: 'type ',
+      matches: ['type'],
+    })
+
+    expect(completeCommand('which he')).toEqual({
+      line: 'which he',
+      matches: ['help', 'head'],
+    })
+
+    expect(completeCommand('which help')).toEqual({
+      line: 'which help ',
+      matches: ['help'],
+    })
+
+    expect(completeCommand('which help pw')).toEqual({
+      line: 'which help pwd ',
+      matches: ['pwd'],
+    })
+
+    expect(completeCommand('type -t he')).toEqual({
+      line: 'type -t he',
+      matches: ['help', 'head'],
+    })
+
+    expect(completeCommand('type pwd')).toEqual({
+      line: 'type pwd ',
+      matches: ['pwd'],
+    })
+
+    expect(completeCommand('which ')).toEqual({
+      line: 'which ',
+      matches: [...KNOWN_COMMANDS],
+    })
+
+    expect(completeCommand('type zz')).toEqual({
+      line: 'type zz',
+      matches: [],
+    })
+
+    expect(completeCommand('man which')).toEqual({
+      line: 'man which ',
+      matches: ['which'],
+    })
+
+    expect(completeCommand('man type')).toEqual({
+      line: 'man type ',
+      matches: ['type'],
     })
   })
 

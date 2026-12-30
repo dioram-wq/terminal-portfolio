@@ -8,6 +8,8 @@ import { duLines } from './du.ts'
 import { basenameLines } from './basename.ts'
 import { dirnameLines } from './dirname.ts'
 import { realpathLines } from './realpath.ts'
+import { typeLines } from './type.ts'
+import { whichLines } from './which.ts'
 import { formatStat, utf8ByteLength, wordCount } from './stat.ts'
 import { manCommand } from './manual.ts'
 import { about, projects, resume } from './content.ts'
@@ -5903,6 +5905,154 @@ describe('realpath', () => {
     expect(page).toContain('    realpath — Print the resolved absolute path')
     expect(page).toContain('    realpath [-m] path...')
     expect(page.join('\n')).toContain('virtual root is /')
+    expect(page.join('\n')).toContain('does not read a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('which', () => {
+  it('prints each known command name', () => {
+    expect(runLine('which help')[0]).toEqual({
+      kind: 'echo',
+      line: 'which help',
+      cwd: '',
+    })
+    expect(outputLines('which help')).toEqual(['help'])
+    expect(outputLines('  which   pwd  ')).toEqual(['pwd'])
+    expect(outputLines('which which type')).toEqual(['which', 'type'])
+    expect(outputLines('which help')).toEqual(whichLines(['help']).lines)
+    expect(outputLines('which help').join('\n')).not.toContain('coming soon')
+    expect(outputLines('WHICH help')).toEqual(['command not found: WHICH'])
+    expect(cwdAfter('which help', 'projects')).toBe('projects')
+    expect(themeAfter('which help', 'amber')).toBe('amber')
+    expect(themeToStore('which help', 'green')).toBeNull()
+  })
+
+  it('feeds located names to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('which help | tac')).toEqual(['help'])
+    expect(outputLines('echo hi | which pwd')).toEqual(['pwd'])
+    expect(outputLines('echo hi | which pwd')).not.toContain('hi')
+    expect(outputLines('which help pwd | wc -l')).toEqual(['2'])
+    expect(outputLines('echo hi | which')).toEqual(['which: missing operand'])
+    expect(outputLines('which')).toEqual(['which: missing operand'])
+    expect(outputLines('which | wc -l')).toEqual(['which: missing operand'])
+    expect(outputLines('echo hi | which -x help | wc -l')).toEqual([
+      "which: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('echo hi | which help', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | which help', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | which help', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a missing operand, an unknown name, or a bad flag', () => {
+    expect(outputLines('which nosuch')).toEqual(['which: nosuch: not found'])
+    expect(outputLines('which help nosuch pwd')).toEqual([
+      'help',
+      'which: nosuch: not found',
+      'pwd',
+    ])
+    expect(outputLines('which -x help')).toEqual([
+      "which: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('which -x', 'projects')).toBe('projects')
+    expect(themeAfter('which -x', 'mono')).toBe('mono')
+    expect(themeToStore('which help', 'amber')).toBeNull()
+    expect(outputLines('which').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists which in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'which')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Locate a command name')
+    expect(outputLines('help')).toContain(
+      `${'which'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man which')
+    expect(page).toEqual(manCommand(['which']))
+    expect(page).toContain('    which — Locate a command name')
+    expect(page).toContain('    which name...')
+    expect(page.join('\n')).toContain('no PATH')
+    expect(page.join('\n')).toContain('does not read a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('type', () => {
+  it('reports each known name as a shell command', () => {
+    expect(runLine('type help')[0]).toEqual({
+      kind: 'echo',
+      line: 'type help',
+      cwd: '',
+    })
+    expect(outputLines('type help')).toEqual(['help is a shell command'])
+    expect(outputLines('  type   pwd  ')).toEqual(['pwd is a shell command'])
+    expect(outputLines('type which type')).toEqual([
+      'which is a shell command',
+      'type is a shell command',
+    ])
+    expect(outputLines('type -t help')).toEqual(['command'])
+    expect(outputLines('type help')).toEqual(typeLines(['help']).lines)
+    expect(outputLines('type help').join('\n')).not.toContain('coming soon')
+    expect(outputLines('TYPE help')).toEqual(['command not found: TYPE'])
+    expect(cwdAfter('type help', 'projects')).toBe('projects')
+    expect(themeAfter('type help', 'amber')).toBe('amber')
+    expect(themeToStore('type help', 'green')).toBeNull()
+  })
+
+  it('feeds type lines to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('type help | tac')).toEqual(['help is a shell command'])
+    expect(outputLines('echo hi | type pwd')).toEqual(['pwd is a shell command'])
+    expect(outputLines('echo hi | type pwd')).not.toContain('hi')
+    expect(outputLines('type help pwd | wc -l')).toEqual(['2'])
+    expect(outputLines('echo hi | type')).toEqual(['type: missing operand'])
+    expect(outputLines('type')).toEqual(['type: missing operand'])
+    expect(outputLines('type | wc -l')).toEqual(['type: missing operand'])
+    expect(outputLines('echo hi | type -x help | wc -l')).toEqual([
+      "type: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('echo hi | type help', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | type help', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | type help', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a missing operand, an unknown name, or a bad flag', () => {
+    expect(outputLines('type nosuch')).toEqual(['type: nosuch: not found'])
+    expect(outputLines('type help nosuch pwd')).toEqual([
+      'help is a shell command',
+      'type: nosuch: not found',
+      'pwd is a shell command',
+    ])
+    expect(outputLines('type -x help')).toEqual([
+      "type: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('type -x', 'projects')).toBe('projects')
+    expect(themeAfter('type -x', 'mono')).toBe('mono')
+    expect(themeToStore('type help', 'amber')).toBeNull()
+    expect(outputLines('type').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists type in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'type')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Show how a name is interpreted')
+    expect(outputLines('help')).toContain(
+      `${'type'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man type')
+    expect(page).toEqual(manCommand(['type']))
+    expect(page).toContain('    type — Show how a name is interpreted')
+    expect(page).toContain('    type [-t] name...')
+    expect(page.join('\n')).toContain('no aliases')
     expect(page.join('\n')).toContain('does not read a pipe')
     expect(page.join('\n')).not.toContain('coming soon')
   })

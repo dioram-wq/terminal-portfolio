@@ -1727,4 +1727,48 @@ describe('Terminal', () => {
       'Print the resolved absolute path',
     )
   })
+
+  it('locates commands with which and type and completes the names', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'whi' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'which ')
+
+    fireEvent.change(input, { target: { value: 'which hel' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'which help ')
+
+    fireEvent.change(input, { target: { value: 'ty' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'type ')
+
+    fireEvent.change(input, { target: { value: 'type pw' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'type pwd ')
+
+    runCommand(input, 'which pwd')
+    expect(outputTexts()).toContain('pwd')
+
+    runCommand(input, 'type help')
+    expect(screen.getByText('help is a shell command')).toBeTruthy()
+
+    runCommand(input, 'type -t pwd')
+    expect(outputTexts()).toContain('command')
+
+    runCommand(input, 'which')
+    expect(screen.getByText('which: missing operand')).toBeTruthy()
+    runCommand(input, 'which nosuch')
+    expect(screen.getByText('which: nosuch: not found')).toBeTruthy()
+    runCommand(input, 'type -x help')
+    expect(screen.getByText("type: invalid option -- 'x'")).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Locate a command name',
+    )
+    expect(screen.getByRole('log').textContent).toContain(
+      'Show how a name is interpreted',
+    )
+  })
 })
