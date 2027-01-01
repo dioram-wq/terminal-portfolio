@@ -62,6 +62,7 @@ describe('manCommand', () => {
     expect(manCommand(['hostname'])).toContain('    hostname')
     expect(manCommand(['uname'])).toContain('    uname [-asnrvmo]')
     expect(manCommand(['date'])).toContain('    date [-u] [+format]')
+    expect(manCommand(['uptime'])).toContain('    uptime [-ps]')
     expect(manCommand(['cal'])).toContain('    cal [month year]')
     expect(manCommand(['man'])).toContain(
       '    man — Show the manual for a command',

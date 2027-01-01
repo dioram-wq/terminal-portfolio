@@ -9,6 +9,7 @@ import { basenameLines } from './basename.ts'
 import { dirnameLines } from './dirname.ts'
 import { realpathLines } from './realpath.ts'
 import { formatId, idInfo, idLines } from './id.ts'
+import { sessionStartedAt, uptimeLines } from './uptime.ts'
 import { hostnameLines } from './hostname.ts'
 import { typeLines } from './type.ts'
 import { unameInfo, unameLines } from './uname.ts'
@@ -4466,6 +4467,89 @@ describe('date', () => {
     expect(page).toContain('    date — Print the current date and time')
     expect(page).toContain('    date [-u] [+format]')
     expect(page.join('\n')).toContain('local date and time')
+    expect(page.join('\n')).toContain('does not read a file or a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
+  })
+})
+
+describe('uptime', () => {
+  it('prints the session uptime, pretty duration, and start time', () => {
+    const start = Date.now()
+    const line = outputLines('uptime')[0] ?? ''
+    const pretty = outputLines('uptime -p')[0] ?? ''
+    const since = outputLines('uptime -s')
+    const end = Date.now()
+
+    expect(runLine('uptime')[0]).toEqual({
+      kind: 'echo',
+      line: 'uptime',
+      cwd: '',
+    })
+    expect(line).toMatch(
+      /^\d{2}:\d{2}:\d{2} up .+, 1 user, load average: 0\.00, 0\.00, 0\.00$/,
+    )
+    expect(pretty).toMatch(/^up /)
+    expect(since).toEqual(uptimeLines(['-s'], new Date(end), sessionStartedAt).lines)
+    expect(since[0]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+    expect(outputLines('  uptime  ')).toHaveLength(1)
+    expect(outputLines('uptime --')).toHaveLength(1)
+    expect(outputLines('UPTIME')).toEqual(['command not found: UPTIME'])
+    expect(outputLines('uptime').join('\n')).not.toContain('coming soon')
+    expect(start).toBeLessThanOrEqual(end)
+    expect(cwdAfter('uptime', 'projects')).toBe('projects')
+    expect(themeAfter('uptime -p', 'amber')).toBe('amber')
+    expect(themeToStore('uptime', 'green')).toBeNull()
+  })
+
+  it('feeds uptime lines to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('uptime -s | tac')).toEqual(outputLines('uptime -s'))
+    expect(outputLines('echo hi | uptime -s')).toEqual(outputLines('uptime -s'))
+    expect(outputLines('echo hi | uptime -s')).not.toContain('hi')
+    expect(outputLines('uptime -s | wc -l')).toEqual(['1'])
+    expect(outputLines('echo hi | uptime extra | wc -l')).toEqual([
+      "uptime: extra operand 'extra'",
+    ])
+    expect(outputLines('uptime -x | wc -l')).toEqual([
+      "uptime: invalid option -- 'x'",
+    ])
+    expect(cwdAfter('echo hi | uptime', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | uptime', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | uptime', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for an extra operand or a bad flag', () => {
+    expect(outputLines('uptime extra')).toEqual([
+      "uptime: extra operand 'extra'",
+    ])
+    expect(outputLines('uptime -ps')).toEqual(['uptime: cannot use -p with -s'])
+    expect(outputLines('uptime -x')).toEqual(["uptime: invalid option -- 'x'"])
+    expect(cwdAfter('uptime -x', 'projects')).toBe('projects')
+    expect(themeAfter('uptime -x', 'mono')).toBe('mono')
+    expect(themeToStore('uptime', 'amber')).toBeNull()
+    expect(outputLines('uptime extra').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists uptime in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'uptime')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe(
+      'Print how long the session has been running',
+    )
+    expect(outputLines('help')).toContain(
+      `${'uptime'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man uptime')
+    expect(page).toEqual(manCommand(['uptime']))
+    expect(page).toContain(
+      '    uptime — Print how long the session has been running',
+    )
+    expect(page).toContain('    uptime [-ps]')
+    expect(page.join('\n')).toContain('pretty duration')
     expect(page.join('\n')).toContain('does not read a file or a pipe')
     expect(page.join('\n')).not.toContain('coming soon')
   })

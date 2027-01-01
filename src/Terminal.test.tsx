@@ -1837,4 +1837,35 @@ describe('Terminal', () => {
       'Print system information',
     )
   })
+
+  it('prints session uptime and completes the name', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+
+    fireEvent.change(input, { target: { value: 'upt' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'uptime ')
+
+    runCommand(input, 'uptime')
+    expect(outputTexts().at(-1)).toMatch(
+      /^\d{2}:\d{2}:\d{2} up .+, 1 user, load average: 0\.00, 0\.00, 0\.00$/,
+    )
+
+    runCommand(input, 'uptime -p')
+    expect(outputTexts().at(-1)).toMatch(/^up /)
+
+    runCommand(input, 'uptime -s')
+    expect(outputTexts().at(-1)).toMatch(
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/,
+    )
+
+    runCommand(input, 'uptime extra')
+    expect(screen.getByText("uptime: extra operand 'extra'")).toBeTruthy()
+    runCommand(input, 'uptime -x')
+    expect(screen.getByText("uptime: invalid option -- 'x'")).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Print how long the session has been running',
+    )
+  })
 })

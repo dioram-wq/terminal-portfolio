@@ -355,6 +355,33 @@ describe('completeCommand', () => {
     })
   })
 
+  it('completes uptime from the shared command list', () => {
+    expect(completeCommand('upt')).toEqual({
+      line: 'uptime ',
+      matches: ['uptime'],
+    })
+
+    expect(completeCommand('uptime')).toEqual({
+      line: 'uptime ',
+      matches: ['uptime'],
+    })
+
+    expect(completeCommand('uptime -p')).toEqual({
+      line: 'uptime -p',
+      matches: [],
+    })
+
+    expect(completeCommand('man upt')).toEqual({
+      line: 'man uptime ',
+      matches: ['uptime'],
+    })
+
+    expect(completeCommand('man uptime')).toEqual({
+      line: 'man uptime ',
+      matches: ['uptime'],
+    })
+  })
+
   it('completes hostname and uname from the shared command list', () => {
     expect(completeCommand('host')).toEqual({
       line: 'hostname ',
