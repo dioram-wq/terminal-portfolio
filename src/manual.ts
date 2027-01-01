@@ -259,6 +259,13 @@ const PAGES = {
     synopsis: 'whoami',
     description: ['Print the current user, the same name shown in the prompt.'],
   },
+  id: {
+    synopsis: 'id [-ugnG] [user]',
+    description: [
+      'Print the user id, group id, and groups. -u prints the user id, -g the group id, and -G the groups. -n prints names instead of numbers and needs -u, -g, or -G.',
+      'The current user is the name shown in the prompt. A different user, an extra operand, conflicting only flags, -n without -u/-g/-G, or an unknown flag prints a shell error. id does not read a file or a pipe.',
+    ],
+  },
   hostname: {
     synopsis: 'hostname',
     description: [
