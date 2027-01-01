@@ -294,6 +294,13 @@ const PAGES = {
       'A format starts with + and later words belong to it. Conversions are %Y, %m, %d, %H, %M, %S, %a, %A, %b, %B, %e, %Z, and %%. An unknown flag or conversion, or an argument that is not a format, prints a shell error. date does not read a file or a pipe.',
     ],
   },
+  uptime: {
+    synopsis: 'uptime [-ps]',
+    description: [
+      'Print the current local time, how long this session has been running, one user, and a load average of 0.00. -p prints a pretty duration, and -s prints when the session started.',
+      'An extra operand, -p together with -s, or an unknown flag prints a shell error. uptime does not read a file or a pipe.',
+    ],
+  },
   cal: {
     synopsis: 'cal [month year]',
     description: [

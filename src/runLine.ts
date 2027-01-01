@@ -3,6 +3,7 @@ import { calLines } from './cal.ts'
 import { commLines } from './comm.ts'
 import { COMMANDS, parseCommand } from './commandParser.ts'
 import { dateLines } from './date.ts'
+import { uptimeLines } from './uptime.ts'
 import { diffLines } from './diff.ts'
 import { dirnameLines } from './dirname.ts'
 import { realpathLines } from './realpath.ts'
@@ -263,6 +264,10 @@ function runCommand(
   }
   if (name === 'date') {
     const result = dateLines(args)
+    return done(result.lines, cwd, theme, result.ok)
+  }
+  if (name === 'uptime') {
+    const result = uptimeLines(args)
     return done(result.lines, cwd, theme, result.ok)
   }
   if (name === 'cal') {

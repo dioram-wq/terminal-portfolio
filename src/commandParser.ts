@@ -40,6 +40,7 @@ export const COMMANDS = [
   { name: 'uname', description: 'Print system information' },
   { name: 'echo', description: 'Print the arguments' },
   { name: 'date', description: 'Print the current date and time' },
+  { name: 'uptime', description: 'Print how long the session has been running' },
   { name: 'cal', description: 'Print a monthly calendar' },
   { name: 'theme', description: 'List or switch color themes' },
   { name: 'neofetch', description: 'Print a summary card' },

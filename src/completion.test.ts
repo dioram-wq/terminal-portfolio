@@ -1057,8 +1057,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('u')).toEqual({
-      line: 'un',
-      matches: ['uniq', 'uname'],
+      line: 'u',
+      matches: ['uniq', 'uname', 'uptime'],
     })
 
     expect(completeCommand('uniq ab')).toEqual({
@@ -1111,8 +1111,8 @@ describe('path completion', () => {
     })
 
     expect(completeCommand('man u')).toEqual({
-      line: 'man un',
-      matches: ['uniq', 'uname'],
+      line: 'man u',
+      matches: ['uniq', 'uname', 'uptime'],
     })
 
     expect(completeCommand('man uniq')).toEqual({
