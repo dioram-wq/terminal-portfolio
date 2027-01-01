@@ -1772,6 +1772,35 @@ describe('Terminal', () => {
     )
   })
 
+  it('prints user and group identity and completes the name', () => {
+    render(<Terminal />)
+    const input = screen.getByRole('textbox', { name: 'Command' })
+    const promptUser = screen.getByText('visitor@portfolio').textContent ?? ''
+
+    fireEvent.change(input, { target: { value: 'i' } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(false)
+    expect(input).toHaveProperty('value', 'id ')
+
+    runCommand(input, 'id')
+    expect(outputTexts().at(-1)).toBe(
+      'uid=1000(visitor) gid=1000(visitor) groups=1000(visitor)',
+    )
+
+    runCommand(input, 'id -un')
+    expect(outputTexts().at(-1)).toBe(
+      promptUser.slice(0, promptUser.indexOf('@')),
+    )
+
+    runCommand(input, 'id nosuch')
+    expect(screen.getByText("id: 'nosuch': no such user")).toBeTruthy()
+    runCommand(input, 'id -x')
+    expect(screen.getByText("id: invalid option -- 'x'")).toBeTruthy()
+    runCommand(input, 'help')
+    expect(screen.getByRole('log').textContent).toContain(
+      'Print user and group identity',
+    )
+  })
+
   it('prints the host name and system information and completes the names', () => {
     render(<Terminal />)
     const input = screen.getByRole('textbox', { name: 'Command' })

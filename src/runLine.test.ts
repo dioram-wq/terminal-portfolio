@@ -8,6 +8,7 @@ import { duLines } from './du.ts'
 import { basenameLines } from './basename.ts'
 import { dirnameLines } from './dirname.ts'
 import { realpathLines } from './realpath.ts'
+import { formatId, idInfo, idLines } from './id.ts'
 import { hostnameLines } from './hostname.ts'
 import { typeLines } from './type.ts'
 import { unameInfo, unameLines } from './uname.ts'
@@ -624,6 +625,93 @@ describe('whoami and echo', () => {
       const command = COMMANDS.find((entry) => entry.name === name)
       expect(lines).toContain(`${name.padEnd(width)}  ${command?.description}`)
     }
+  })
+})
+
+describe('id', () => {
+  const defaultLine = formatId('default', false, {
+    ...idInfo,
+    user: shellUser,
+    group: shellUser,
+  })
+
+  it('prints the prompt user and group identity', () => {
+    expect(shellUser).toBe('visitor')
+    expect(runLine('id')[0]).toEqual({
+      kind: 'echo',
+      line: 'id',
+      cwd: '',
+    })
+    expect(outputLines('id')).toEqual([defaultLine])
+    expect(outputLines('  id  ')).toEqual([defaultLine])
+    expect(outputLines('id visitor')).toEqual([defaultLine])
+    expect(outputLines('id -u')).toEqual([String(idInfo.uid)])
+    expect(outputLines('id -g')).toEqual([String(idInfo.gid)])
+    expect(outputLines('id -G')).toEqual([String(idInfo.gid)])
+    expect(outputLines('id -un')).toEqual([shellUser])
+    expect(outputLines('id -un')).toEqual(outputLines('whoami'))
+    expect(outputLines('id -gn')).toEqual([shellUser])
+    expect(outputLines('id')).toEqual(
+      idLines([], { ...idInfo, user: shellUser, group: shellUser }).lines,
+    )
+    expect(outputLines('id').join('\n')).not.toContain('coming soon')
+    expect(outputLines('ID')).toEqual(['command not found: ID'])
+    expect(cwdAfter('id', 'projects')).toBe('projects')
+    expect(themeAfter('id', 'amber')).toBe('amber')
+    expect(themeToStore('id', 'green')).toBeNull()
+  })
+
+  it('feeds id lines to the next stage and stops the pipeline on an error', () => {
+    expect(outputLines('id | tac')).toEqual([defaultLine])
+    expect(outputLines('echo hi | id -un')).toEqual([shellUser])
+    expect(outputLines('echo hi | id -un')).not.toContain('hi')
+    expect(outputLines('id -u | wc -l')).toEqual(['1'])
+    expect(outputLines('echo hi | id nosuch | wc -l')).toEqual([
+      "id: 'nosuch': no such user",
+    ])
+    expect(outputLines('id -x | wc -l')).toEqual(["id: invalid option -- 'x'"])
+    expect(cwdAfter('echo hi | id', 'projects')).toBe('projects')
+    expect(themeAfter('echo hi | id', 'mono')).toBe('mono')
+    expect(themeToStore('echo hi | id', 'amber')).toBeNull()
+  })
+
+  it('prints a shell error for a bad user, extra operand, or bad flag', () => {
+    expect(outputLines('id nosuch')).toEqual(["id: 'nosuch': no such user"])
+    expect(outputLines('id visitor extra')).toEqual([
+      "id: extra operand 'extra'",
+    ])
+    expect(outputLines('id -ug')).toEqual([
+      'id: cannot print "only" of more than one choice',
+    ])
+    expect(outputLines('id -n')).toEqual([
+      'id: cannot print only names or real IDs in default format',
+    ])
+    expect(outputLines('id -x')).toEqual(["id: invalid option -- 'x'"])
+    expect(cwdAfter('id -x', 'projects')).toBe('projects')
+    expect(themeAfter('id -x', 'mono')).toBe('mono')
+    expect(themeToStore('id', 'amber')).toBeNull()
+    expect(outputLines('id nosuch').join('\n')).not.toContain('coming soon')
+  })
+
+  it('lists id in help and prints its manual page', () => {
+    const command = COMMANDS.find((entry) => entry.name === 'id')
+    const width = Math.max(...COMMANDS.map((entry) => entry.name.length))
+
+    expect(command?.description).toBe('Print user and group identity')
+    expect(outputLines('help')).toContain(
+      `${'id'.padEnd(width)}  ${command?.description}`,
+    )
+    expect(outputLines('help').map((line) => line.split(/\s{2,}/)[0])).toEqual([
+      ...KNOWN_COMMANDS,
+    ])
+
+    const page = outputLines('man id')
+    expect(page).toEqual(manCommand(['id']))
+    expect(page).toContain('    id — Print user and group identity')
+    expect(page).toContain('    id [-ugnG] [user]')
+    expect(page.join('\n')).toContain('shown in the prompt')
+    expect(page.join('\n')).toContain('does not read a file or a pipe')
+    expect(page.join('\n')).not.toContain('coming soon')
   })
 })
 

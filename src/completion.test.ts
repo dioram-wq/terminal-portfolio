@@ -328,6 +328,33 @@ describe('completeCommand', () => {
     })
   })
 
+  it('completes id from the shared command list', () => {
+    expect(completeCommand('i')).toEqual({
+      line: 'id ',
+      matches: ['id'],
+    })
+
+    expect(completeCommand('id')).toEqual({
+      line: 'id ',
+      matches: ['id'],
+    })
+
+    expect(completeCommand('id visitor')).toEqual({
+      line: 'id visitor',
+      matches: [],
+    })
+
+    expect(completeCommand('man i')).toEqual({
+      line: 'man id ',
+      matches: ['id'],
+    })
+
+    expect(completeCommand('man id')).toEqual({
+      line: 'man id ',
+      matches: ['id'],
+    })
+  })
+
   it('completes hostname and uname from the shared command list', () => {
     expect(completeCommand('host')).toEqual({
       line: 'hostname ',
